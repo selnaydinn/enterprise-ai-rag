@@ -28,6 +28,7 @@ Copy `.env.example` to `.env` and fill in the values. All settings are defined i
 | `FAKE_LLM_DELAY_SECONDS` | `3` | Fake mode: wait before a fake answer |
 | `FAKE_LLM_ERROR_RATE` | `0` | Fake mode: share of requests (0–1) that end with a fake error |
 | `FAKE_LLM_ERROR_KIND` | `mixed` | Fake mode: `timeout`, `connection` or `mixed` (half each) |
+| `GRAFANA_ADMIN_PASSWORD` | — (required for the monitoring profile) | Docker only: Grafana's `admin` password. Read only on Grafana's first start; see [Monitoring](#monitoring) |
 
 Relative paths are resolved from the project root, so the same values work in Docker (`/app`) and locally.
 
@@ -214,6 +215,32 @@ development override publishes it on `127.0.0.1:9100` only. See [development.md]
 ```bash
 docker compose up -d --force-recreate
 ```
+
+### Monitoring
+
+Prometheus (collects and stores the metrics) and Grafana (dashboard) are in the compose file under the `monitoring`
+profile, so a plain `docker compose up` starts only the backend:
+
+```bash
+docker compose --profile monitoring up -d       # backend + Prometheus + Grafana
+docker compose --profile monitoring down        # without --profile, Prometheus and Grafana keep running
+```
+
+| Service | Address | Notes |
+|---|---|---|
+| Grafana | `http://localhost:3001` | User `admin`, password `GRAFANA_ADMIN_PASSWORD`. Dashboard: Dashboards → RAG → RAG Backend (`/d/rag-backend`) |
+| Prometheus | `http://localhost:9090` | Development setup only (not published in production, no login). Status → Target health shows whether the backend is reachable; the query page runs PromQL |
+
+- **Password.** Grafana does not start if `GRAFANA_ADMIN_PASSWORD` is empty (the backend is not affected). It is read
+  only on the first start, when the `grafana_data` volume is empty: changing it in `.env` later does not change the
+  password; change it in Grafana (Profile → Change password). Do not use `$` in it (Compose reads it as a variable).
+- **Data.** Prometheus keeps 15 days in the `prometheus_data` volume, Grafana its account and sessions in
+  `grafana_data`. Both survive `down`; `down -v` deletes them (and the model cache).
+- **Memory.** Limits: Prometheus 256 MB, Grafana 192 MB. With WSL at 3 GB and the backend at 2.5 GB, avoid running a
+  load test and a large upload while monitoring is on.
+- **Images.** `prom/prometheus:v3.13.5` (LTS) and `grafana/grafana:13.3.1` are pinned in `docker-compose.yml` and
+  updated by hand (Dependabot's `docker` entry only checks the `Dockerfile`). Grafana's image is about 500 MB on disk.
+- Configuration is in `monitoring/` (see [development.md](development.md#monitoring-prometheus--grafana)).
 
 ### Model cache
 

@@ -118,7 +118,17 @@ Ayrıntılar (dosyalar, riskler, ek RAM) "Yol haritası" tablosunda; gerekçeler
   - ✅ Docker'da elle kontrol: `.env`'de `LLM_MODE=fake`, `FAKE_LLM_ERROR_RATE=1` → 3 soru → 4. soru anında 503; `/health/ready` ve `/metrics`'te `llm_circuit_*`
 
 **Faz 6: Grafana (§8)**
-- ❌ Prometheus + Grafana compose profili ve dashboard
+- ✅ 6a: Prometheus + Grafana compose profili ve dashboard (2026-11-30). Ayrıntılar `docs/configuration.md#monitoring`, `docs/development.md#monitoring-prometheus--grafana`
+  - `profiles: ["monitoring"]`: düz `docker compose up` yalnızca backend'i açar; `--profile monitoring up/down`
+  - Prometheus `v3.13.5` (LTS), scrape 15 sn, saklama 15 gün (§8'deki 3 gün yerine; disk ihtiyacı küçük), `prometheus_data` volume, 256 MB. Port yalnızca geliştirmede `127.0.0.1:9090`
+  - Grafana `13.3.1`, `127.0.0.1:3001` (3000 frontend'de), 192 MB, `grafana_data` volume. `GRAFANA_ADMIN_PASSWORD` boşsa yalnızca Grafana başlamaz (entrypoint kontrolü; Compose'un `${VAR:?}`'i profil kapalıyken de backend'i durdururdu). Parola yalnızca ilk açılışta okunur. Anonim erişim, kayıt, kullanım istatistiği ve güncelleme kontrolü kapalı
+  - Provisioning: data source (`uid: prometheus`, `access: proxy`) ve dashboard dosyadan; `allowUiUpdates: false` (kalıcı değişiklik JSON'u dışa aktarıp repoya koyarak)
+  - Dashboard "RAG Backend" (`/d/rag-backend`): durum (up, devre, LLM modu, 5xx), trafik (route/status), süre (`/query/` p50/p95, aşamalara göre p95), RAG kalitesi (no_result sebepleri, LLM hataları + reddedilen, token), kaynak (bellek/CPU, container sınırlarıyla). Düşük trafik için sayaçlarda `increase`
+  - Doğrulama: `docker compose config` (profilli/profilsiz), `promtool check config` SUCCESS, JSON geçerli; elle kontrol (2026-11-30): üç container açıldı, Grafana girişi ve dashboard çalıştı
+  - Bilerek dışarıda: node-exporter/cAdvisor (process metrikleri yeterli), Prometheus'un kendini izlemesi
+  - ⚠️ İmajlar Dependabot'ta yok (`docker` girdisi yalnızca Dockerfile'a bakıyor); elle güncellenir. İstenirse `docker-compose` ekosistemi eklenebilir
+  - ⚠️ Gerçek RAM kullanımı (`docker stats`) henüz ölçülmedi; 192 MB Grafana'ya dar gelirse 256 MB
+- ❌ 6b: Alarmlar (Grafana alerting) ve bildirim kanalı (e-posta/Telegram). Önce birkaç gün dashboard'a bakıp normal değerler öğrenilecek. Adaylar: `up == 0`, devre 5 dk'dan uzun açık, `unexpected_empty` arttı, 5xx oranı (en az N istek şartıyla)
 
 **Faz 7: Tracing (§9)**
 - ❌ OpenTelemetry + Jaeger
@@ -274,6 +284,8 @@ Next.js (host'ta, compose'da değil) ──fetch──► FastAPI (tek container
 - Etiket kardinalitesi: route template kullanılır, dosya adı / soru / request_id etiket olmaz.
 - `/metrics` dışarı açılmaz (compose iç ağı; host portu yalnızca 8000 API için kalır). Starlette'de path'e göre kısıt veya ayrı bir port (prometheus_client `start_http_server(9100)`) değerlendirilecek.
 - CPU/RAM için node-exporter veya cAdvisor **eklenmez** (RAM tasarrufu); process metrikleri yeterli.
+
+> Uygulanan hâli (Faz 6a, 2026-11-30): saklama 15 gün, Grafana 192 MB ve port 3001, alarmlar Faz 6b'ye bırakıldı. Ayrıntılar yukarıda Faz 6.
 
 **Compose (`profiles: [monitoring]`):** `prometheus` (scrape 15 sn, retention 3 gün, mem_limit 256M) + `grafana` (mem_limit 256M, provisioned datasource ve dashboard JSON'u repoda, admin şifresi `.env`'den). Dashboard: p50/p95 API latency, route bazında hata oranı, aşama bazında latency (search / rerank / llm), Gemini hata türleri, token tüketimi / pencere, no_result nedenleri, RSS ve CPU.
 
@@ -463,7 +475,7 @@ Etiketler: 🔴 Production için gerekli · 🟡 Faydalı iyileştirme · ⚪ İ
 | 3 | Sentry (backend) + scrubber + beklenen/beklenmeyen hata ayrımı | 🔴 | yeni `core/observability.py`, `main.py`, `services/query.py` (beklenen hatalar), `core/settings.py`, `requirements.txt`, test | Çift event; local variable sızıntısı (kapatılacak) | ~20 MB |
 | 4 ✅ | Prometheus metrikleri (`/metrics`) | 🔴 | yeni `core/metrics.py`, `core/log_setup.py`, `core/settings.py`, `main.py`, `services/query.py`, `requirements.txt`, `Dockerfile`, compose dosyaları, test | Kardinalite; search ayrımının skorları bozması (ilk aşamada ayrılmayacak) | ~10 MB |
 | 5 ✅ | Gemini circuit breaker (readiness'te yalnızca bilgi alanı) | 🟡 | yeni `services/circuit_breaker.py`, `services/query.py`, `main.py`, `core/settings.py`, `core/metrics.py`, test | Yanlış ayarlanırsa gereksiz 503; eşikler kodda | 0 |
-| 6 | Prometheus + Grafana (yerelde profil, bulutta varsayılan) + provisioned dashboard | 🟡 | `docker-compose.yml`, yeni `monitoring/` (prometheus.yml, grafana provisioning, dashboard JSON) | RAM; Grafana'nın dışarı açılmaması | 200–350 MB |
+| 6 ✅ (6a) | Prometheus + Grafana (yerelde profil, bulutta varsayılan) + provisioned dashboard; 6b alarmlar açık | 🟡 | `docker-compose.yml`, override, `.env.example`, yeni `monitoring/` (prometheus.yml, grafana provisioning, dashboard JSON) | RAM; Grafana'nın dışarı açılmaması | 200–350 MB |
 | 7 | OpenTelemetry (manuel span + FastAPI/httpx) + Jaeger profili | 🟡/⚪ | `core/observability.py`, `services/query.py`, `services/ingestion.py`, `requirements-otel.txt`, compose | Prompt'un attribute'a sızması (kural + test); dependency sayısı | 30–50 MB + Jaeger (opt-in) |
 | 8 | Frontend: `X-Request-ID` gönderme ve hata mesajında gösterme, fetch timeout (AbortController), `error.tsx`, beklenen hatalarda `console.error` yerine `warn`, cevap `console.log`'unun kaldırılması; backend: PDF cevabında `Cache-Control: private, no-cache` | 🟡 (PDF önbelleği Faz B'den önce 🔴) | `rag-frontend/services/api.ts`, `components/Workspace.tsx`, `app/error.tsx`, `main.py`, test | PDF açılışlarının yavaşlaması (tarayıcı `304` yerine her seferinde tam indirirse; Network sekmesinde kontrol) | 0 |
 | 9 | Sentry (frontend, `@sentry/nextjs`) | ⚪ | `rag-frontend/` config dosyaları | Build ağırlaşır | 0 (backend) |

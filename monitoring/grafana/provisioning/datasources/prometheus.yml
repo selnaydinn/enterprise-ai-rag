@@ -1,0 +1,17 @@
+#GRAFANA VERİ KAYNAĞI (notes2.md Faz 6)
+#Grafana açılırken bu data source'u kendisi ekler (arayüzden tıklamaya gerek yok); asıl kaynak bu dosya
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    #Sabit kimlik: dashboard JSON'u (monitoring/grafana/dashboards) kaynağı bununla bulur; Grafana rastgele üretirse
+    #dashboard başka bir makinede kaynağını bulamaz
+    uid: prometheus
+    type: prometheus
+    #Sorguyu tarayıcı değil Grafana sunucusu gönderir: Prometheus dışarıya açılmak zorunda değil
+    access: proxy
+    #Aynı Docker ağında servis adıyla (docker-compose.yml: prometheus)
+    url: http://prometheus:9090
+    isDefault: true
+    #Arayüzden değiştirilemez
+    editable: false
