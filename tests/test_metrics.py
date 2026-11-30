@@ -9,6 +9,7 @@ from langchain_core.runnables import RunnableLambda
 from prometheus_client import REGISTRY, generate_latest
 
 from core import metrics
+from services.circuit_breaker import get_circuit_breaker
 from tests.test_query import QUESTION, USAGE, chunk
 
 NO_RESULT_REASONS = ("e5_threshold", "rerank_threshold", "bilgi_yok", "empty_answer", "empty_db", "unexpected_empty")
@@ -99,6 +100,9 @@ class QueryMetricsTests(unittest.TestCase):
         self.reranker.predict.side_effect = lambda pairs, **_: [-i for i in range(len(pairs))]
         mock.patch.object(self.query, "get_reranker", return_value=self.reranker).start()
         self.addCleanup(mock.patch.stopall)
+        #Devre kesici global; hata testleri devreyi açıp sonraki testleri etkilemesin
+        get_circuit_breaker.cache_clear()
+        self.addCleanup(get_circuit_breaker.cache_clear)
 
     def settings_with(self, **values):
         return self.query.get_settings().model_copy(update=values)

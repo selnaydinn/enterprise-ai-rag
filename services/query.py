@@ -8,6 +8,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from core.config import get_db, get_llm, get_reranker
 from core.metrics import record_llm_error, record_no_result, record_stage_timings, record_tokens
 from core.settings import get_settings
+from services.circuit_breaker import get_circuit_breaker
 from services.fake_llm import invoke_fake_llm
 
 logger = logging.getLogger("EnterpriseAI")
@@ -222,6 +223,10 @@ def gemini_token_breakdown(llm_message):
 
 #Süreler hata olsa da (ör. Gemini hata verirse) o ana kadar ölçüldüğü kadarıyla loglanır
 def prepare_chunks_with_metadata(user_input):
+    #Devre açıksa CircuitOpenError (services/circuit_breaker.py): arama, rerank ve LLM hiç çalışmaz (CPU boşa
+    #harcanmasın), "Süreler" satırı da yazılmaz. Yarı açıkta bu soru deneme olabilir
+    breaker = get_circuit_breaker()
+    is_trial = breaker.before_call()
     llm_name = llm_log_name()
     timings = {"arama": None, "rerank": None, llm_name: None}
     tokens = {}
@@ -232,6 +237,9 @@ def prepare_chunks_with_metadata(user_input):
         log_timings(timings, time.perf_counter() - start, tokens, llm_name)
         #Metrik aynı sayıları kullanır (core/metrics.py); çalışmayan aşama ölçülmez
         record_stage_timings(timings)
+        #Deneme LLM'e ulaşmadan bittiyse (eşikte elendi, beklenmeyen hata) hak bırakılır; sonuç yazıldıysa etkisiz
+        if is_trial:
+            breaker.release_trial()
 
 def answer_question(user_input, timings, tokens, llm_name="Gemini"):
     documents = []
@@ -322,9 +330,12 @@ def answer_question(user_input, timings, tokens, llm_name="Gemini"):
         #Ham hata metni loglanmıyor (Google mesajları kota ve model ayrıntısı içeriyor); tür ve sınıf yeterli
         logger.warning(f"{llm_name} çağrısı başarısız ({kind}, {type(exc).__name__}).")
         record_llm_error(kind)
+        get_circuit_breaker().record_failure(kind)
         raise LLMUnavailableError(kind) from exc
     finally:
         timings[llm_name] = time.perf_counter() - step
+    #LLM cevap verdi (BILGI_YOK ve boş cevap da): devre için başarı
+    get_circuit_breaker().record_success()
     tokens.update(gemini_token_breakdown(llm_message))
     #Sahte LLM'in token sayıları uydurma; metrikte yalnızca Gemini'ninkiler sayılır
     #usage_metadata gelmezse breakdown boş, metrik de artmaz (kota için count_tokens tahmin ediyor)

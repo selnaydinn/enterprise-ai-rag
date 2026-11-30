@@ -73,6 +73,8 @@ These live in `core/settings.py` with defaults and are intentionally not in `.en
 | `llm_thinking_budget` | not set | Gemini thinking budget in tokens: not set = model default (dynamic), `-1` dynamic, `0` off, `N` upper limit. Lowers latency and token use but may change answer quality; measure end to end before changing. For a quick test: `$env:LLM_THINKING_BUDGET = "0"` before `uvicorn main:app` |
 | `llm_timeout_seconds` | `20` | Timeout for each Gemini attempt (the library has none by default) |
 | `llm_max_attempts` | `2` | Total Gemini attempts, `1` = no retry (the library default is 6). Worst case wait ≈ attempts × timeout. After the last attempt the API returns `504` (timeout) or `503` (quota, server or connection error), see [api.md](api.md#errors) |
+| `circuit_failure_threshold` | `3` | Consecutive temporary Gemini errors (timeout, connection, server, quota) that open the circuit breaker, see [development.md](development.md#circuit-breaker) |
+| `circuit_open_seconds` | `40` | How long the circuit stays open (questions get `503` at once, Gemini is not called) before one trial question is let through |
 | `rerank_score_threshold` | `-2.0` | If the best reranker score of the chunks that passed `score_threshold` is below this, Gemini is not called. Raw model score; measured with `eval/evaluate_negative.py`, re-measure when the model changes |
 | `max_upload_mb` | `20` | Must match the frontend (`page.tsx`) |
 | `max_question_length` | `500` | Must match the frontend (`ChatArea.tsx`) |
@@ -84,7 +86,7 @@ The app refuses to start if `GEMINI_API_KEY` is missing (unless `LLM_MODE=fake`)
 (`chroma.sqlite3`). It never creates an empty database by itself. With `AUTH_ENABLED=true` it also refuses to start if
 `APP_PASSWORD` or `SESSION_SECRET` is missing, before loading the models, so a forgotten setting never leaves the app
 open. An invalid value (e.g. `TOKEN_LIMIT=abc`, `TOKEN_WINDOW_HOURS=5`, `LOG_LEVEL=VERBOSE`, `LOG_FORMAT=xml`, a `SESSION_SECRET` shorter
-than 32 characters, `METRICS_PORT=70000`) also stops the app at startup. So does a `METRICS_PORT` that is already in
+than 32 characters, `METRICS_PORT=70000`, `CIRCUIT_OPEN_SECONDS=0`) also stops the app at startup. So does a `METRICS_PORT` that is already in
 use, so the app never runs without metrics unnoticed.
 
 After loading the models, the app runs one search and one rerank with a fixed question (`WARM_UP_QUESTION` in

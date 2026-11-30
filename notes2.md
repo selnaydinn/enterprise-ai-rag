@@ -1,6 +1,6 @@
 # Enterprise AI — Production Hazırlığı: Mimari Analiz
 
-> İlk analiz: 2026-11-11 · Son güncelleme: 2026-11-27
+> İlk analiz: 2026-11-11 · Son güncelleme: 2026-11-30
 > Bu dosya production yol haritası ve tek açık iş listesi. `notes.md` 2026-11-12'de kapandı; açık maddeleri (#13, #25, #43) aşağıdaki fazlara taşındı.
 
 ## Yapılacaklar
@@ -106,7 +106,16 @@ Ayrıntılar (dosyalar, riskler, ek RAM) "Yol haritası" tablosunda; gerekçeler
   - ✅  Docker'da elle kontrol: `docker compose up --build` → `http://localhost:9100/metrics`
 
 **Faz 5: Circuit breaker (§10)**
-- ❌ Gemini circuit breaker, readiness'e bağlı
+- ✅ Gemini circuit breaker (`services/circuit_breaker.py`; 2026-11-30). Ayrıntılar `docs/development.md#circuit-breaker`, test `tests/test_circuit_breaker.py`
+  - Sayılan hatalar yalnızca geçici olanlar: `timeout`, `connection`, `server`, `quota`. Sınıflandırılamayan (500) sayılmaz; BILGI_YOK ve boş cevap başarı sayılır
+  - Art arda 3 hatada açılır (§10'daki 5 yerine: trafik düşük), 40 sn açık kalır (kota dahil tek süre); sonra yarı açıkta tek deneme. Ayarlar kodda (`circuit_failure_threshold`, `circuit_open_seconds`), `.env.example`'da yok
+  - Kontrol arama ve rerank'ten önce (CPU boşa harcanmasın); bu yüzden devre açıkken cevabı DB'de olmayan sorular da 503 alır
+  - Deneme Gemini'ye ulaşmadan biterse (eşik, boş DB, beklenmeyen hata) hak bırakılır (`finally`); yoksa devre yarı açıkta kilitli kalırdı
+  - Cevap: 503 (timeout'ta da, bu istekte beklenmedi), mevcut sabit mesajlar (kota veya "yanıt vermiyor"), `Retry-After` (kalan süre; deneme sürerken 10). Frontend değişmedi
+  - Readiness'e bağlanmadı (§10'dan farklı): `/health/ready` yalnızca `llm_circuit` alanını gösteriyor, 200 kalıyor; Gemini sorunu container'ı yeniden başlatmakla düzelmez (autoheal gereksiz restart yapardı)
+  - Metrikler: `llm_circuit_state`, `llm_circuit_opens_total{kind}`, `llm_circuit_rejected_total`. Log: açılınca WARNING, deneme/kapanma/ret INFO
+  - ⚠️ Durum işlem belleğinde, tek uvicorn worker varsayımı (Faz 4 ile aynı)
+  - ✅ Docker'da elle kontrol: `.env`'de `LLM_MODE=fake`, `FAKE_LLM_ERROR_RATE=1` → 3 soru → 4. soru anında 503; `/health/ready` ve `/metrics`'te `llm_circuit_*`
 
 **Faz 6: Grafana (§8)**
 - ❌ Prometheus + Grafana compose profili ve dashboard
@@ -280,6 +289,8 @@ Next.js (host'ta, compose'da değil) ──fetch──► FastAPI (tek container
 
 ## 10. Timeout, retry, circuit breaker
 
+> Uygulanan hâli (Faz 5, 2026-11-30): eşik 3, süre 40 sn (kota dahil tek süre), kontrol arama/rerank'ten önce; readiness'e bağlanmadı (yalnızca `llm_circuit` bilgi alanı, 200 kalır). Ayrıntılar yukarıda Faz 5 ve `docs/development.md#circuit-breaker`. Aşağıdaki tablo ilk plan.
+
 | Bileşen | Bugün | Öneri |
 |---|---|---|
 | Gemini timeout + retry | 20 sn × 2 deneme (kütüphane, backoff dahil) | Aynen kalır. **Kendi retry'ımızı eklemeyiz** (çift retry sorunu). Toplam bütçe ~40 sn; frontend'e AbortController (~60 sn) eklenebilir. |
@@ -451,7 +462,7 @@ Etiketler: 🔴 Production için gerekli · 🟡 Faydalı iyileştirme · ⚪ İ
 | B2 | **Deploy:** GHCR'a imaj push eden workflow, sunucu kurulumu, veri kopyalama, yedekleme | 🔴 (bulut için) | yeni `.github/workflows/deploy.yml` (veya yalnızca build+push), `docs/deployment.md` | Secret yönetimi; ilk veri taşıma | – |
 | 3 | Sentry (backend) + scrubber + beklenen/beklenmeyen hata ayrımı | 🔴 | yeni `core/observability.py`, `main.py`, `services/query.py` (beklenen hatalar), `core/settings.py`, `requirements.txt`, test | Çift event; local variable sızıntısı (kapatılacak) | ~20 MB |
 | 4 ✅ | Prometheus metrikleri (`/metrics`) | 🔴 | yeni `core/metrics.py`, `core/log_setup.py`, `core/settings.py`, `main.py`, `services/query.py`, `requirements.txt`, `Dockerfile`, compose dosyaları, test | Kardinalite; search ayrımının skorları bozması (ilk aşamada ayrılmayacak) | ~10 MB |
-| 5 | Gemini circuit breaker + readiness'e bağlanması | 🟡 | yeni `services/circuit_breaker.py`, `services/query.py`, `main.py`, test | Yanlış ayarlanırsa gereksiz 503; eşikler `.env`'den | 0 |
+| 5 ✅ | Gemini circuit breaker (readiness'te yalnızca bilgi alanı) | 🟡 | yeni `services/circuit_breaker.py`, `services/query.py`, `main.py`, `core/settings.py`, `core/metrics.py`, test | Yanlış ayarlanırsa gereksiz 503; eşikler kodda | 0 |
 | 6 | Prometheus + Grafana (yerelde profil, bulutta varsayılan) + provisioned dashboard | 🟡 | `docker-compose.yml`, yeni `monitoring/` (prometheus.yml, grafana provisioning, dashboard JSON) | RAM; Grafana'nın dışarı açılmaması | 200–350 MB |
 | 7 | OpenTelemetry (manuel span + FastAPI/httpx) + Jaeger profili | 🟡/⚪ | `core/observability.py`, `services/query.py`, `services/ingestion.py`, `requirements-otel.txt`, compose | Prompt'un attribute'a sızması (kural + test); dependency sayısı | 30–50 MB + Jaeger (opt-in) |
 | 8 | Frontend: `X-Request-ID` gönderme ve hata mesajında gösterme, fetch timeout (AbortController), `error.tsx`, beklenen hatalarda `console.error` yerine `warn`, cevap `console.log`'unun kaldırılması; backend: PDF cevabında `Cache-Control: private, no-cache` | 🟡 (PDF önbelleği Faz B'den önce 🔴) | `rag-frontend/services/api.ts`, `components/Workspace.tsx`, `app/error.tsx`, `main.py`, test | PDF açılışlarının yavaşlaması (tarayıcı `304` yerine her seferinde tam indirirse; Network sekmesinde kontrol) | 0 |

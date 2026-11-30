@@ -10,6 +10,8 @@ from langchain_core.documents import Document
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 
+from services.circuit_breaker import get_circuit_breaker
+
 QUESTION = "Özürsüz devamsızlık sınırı kaç gündür?"
 USAGE = {"input_tokens": 1450, "output_tokens": 620, "total_tokens": 2070}
 
@@ -49,6 +51,9 @@ class PrepareChunksTests(unittest.TestCase):
         patch = mock.patch.object(self.query, "get_reranker", return_value=self.reranker)
         patch.start()
         self.addCleanup(patch.stop)
+        #Devre kesici global; hata testleri devreyi açıp sonraki testleri etkilemesin
+        get_circuit_breaker.cache_clear()
+        self.addCleanup(get_circuit_breaker.cache_clear)
 
     def texts(self, result):
         return [s["raw_text"] for s in result["sources"]]
