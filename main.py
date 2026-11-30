@@ -18,6 +18,7 @@ from core.log_setup import REQUEST_ID_HEADER, RequestIdMiddleware, get_request_i
 from core.metrics import set_llm_mode, start_metrics_server, stop_metrics_server
 from core.settings import get_settings
 from schemas import DeleteResponse, DocumentItem, FeaturesResponse, QueryResponse, UploadResponse, UsageStatus
+from services.circuit_breaker import CircuitOpenError, get_circuit_breaker
 from services.query import LLMUnavailableError, prepare_chunks_with_metadata, warm_up
 from services.usage import get_status, record_usage
 
@@ -169,6 +170,8 @@ def health_live():
 #cevap veriyorsa yüklüdür. Gemini'ye istek atılmaz: kontrol sık yapılıyor, kota harcanmaz
 #Boş DB sağlıklıdır (doküman yüklenmemiş olabilir); yalnızca DB'ye erişilemezse 503
 #llm_mode (gemini/fake): yük testi script'i sahte mod açık değilse çalışmayı reddediyor
+#llm_circuit (closed/open/half_open) yalnızca bilgi: devre açık olsa da 200, çünkü Gemini'nin sorunu container'ı
+#yeniden başlatmakla düzelmez (unhealthy/autoheal gereksiz yere yeniden başlatırdı)
 @app.get("/health/ready")
 def health_ready():
     try:
@@ -177,7 +180,7 @@ def health_ready():
         #Ayrıntı yalnızca logda; tür adı yeterli, mesaj yol vb. içerebilir
         logger.warning(f"Hazırlık kontrolü başarısız: veritabanı okunamadı ({type(exc).__name__}).")
         return JSONResponse(status_code=503, content={"status": "unavailable"})
-    return {"status": "ok", "llm_mode": settings.llm_mode}
+    return {"status": "ok", "llm_mode": settings.llm_mode, "llm_circuit": get_circuit_breaker().state}
 
 # KİMLİK DOĞRULAMA
 #Parola doğruysa imzalı oturum cookie'si kurulur (204, gövde yok); parola ve token loglanmaz
@@ -419,6 +422,18 @@ def query(request: QueryRequest):
 
         logger.info(f"Yanıt üretildi. Güncel token kullanımı: {usage['used']}/{usage['limit']}")
         return result
+
+    #Devre açık (services/circuit_breaker.py): Gemini çağrılmadı, arama/rerank da yapılmadı; token kaydedilmiyor
+    #Mesaj: kota yüzünden açıldıysa kota mesajı, diğerlerinde "yanıt vermiyor"; timeout yüzünden açılmış olsa da 503
+    #ve zaman aşımı mesajı değil, çünkü bu istekte beklenmedi
+    #Retry-After: kaç sn sonra denenmeli (frontend şimdilik kullanmıyor)
+    except CircuitOpenError as e:
+        logger.info(f"Soru reddedildi: devre açık (son hata: {e.kind}, Gemini çağrılmadı).")
+        raise HTTPException(
+            status_code=503,
+            detail=LLM_ERRORS["quota" if e.kind == "quota" else "server"][1],
+            headers={"Retry-After": str(e.retry_after)},
+        )
 
     #Geçici Gemini hataları (log services/query.py'de WARNING); başarısız istekte token kaydedilmiyor
     except LLMUnavailableError as e:

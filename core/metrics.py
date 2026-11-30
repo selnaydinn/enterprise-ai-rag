@@ -62,7 +62,26 @@ RAG_LLM_MODE = Gauge(
     ["mode"],
 )
 
+# DEVRE KESİCİ (services/circuit_breaker.py)
+#0 = kapalı (normal), 1 = açık (Gemini çağrılmıyor), 2 = yarı açık (tek deneme)
+LLM_CIRCUIT_STATE = Gauge(
+    "llm_circuit_state",
+    "Gemini devre kesicisinin durumu (0 = kapalı, 1 = açık, 2 = yarı açık)",
+)
+#kind: devreyi açan son hata (timeout, quota, server, connection)
+LLM_CIRCUIT_OPENS = Counter(
+    "llm_circuit_opens_total",
+    "Devrenin kaç kez açıldığı, açan hataya göre",
+    ["kind"],
+)
+#Gemini çağrılmadığı için llm_errors_total'a eklenmez
+LLM_CIRCUIT_REJECTED = Counter(
+    "llm_circuit_rejected_total",
+    "Devre açıkken Gemini'ye gitmeden reddedilen sorular",
+)
+
 LLM_MODES = ("gemini", "fake")
+CIRCUIT_STATES = {"closed": 0, "open": 1, "half_open": 2}
 #timings sözlüğündeki adlar (services/query.py) → stage etiketi; LLM aşamasının adı moda göre değişiyor (Gemini / Sahte LLM)
 STAGE_LABELS = {"arama": "search", "rerank": "rerank"}
 #gemini_token_breakdown'daki adlar → kind etiketi
@@ -108,6 +127,18 @@ def record_tokens(tokens):
 def set_llm_mode(mode):
     for name in LLM_MODES:
         RAG_LLM_MODE.labels(mode=name).set(1 if name == mode else 0)
+
+
+def set_circuit_state(state):
+    LLM_CIRCUIT_STATE.set(CIRCUIT_STATES[state])
+
+
+def record_circuit_open(kind):
+    LLM_CIRCUIT_OPENS.labels(kind=kind).inc()
+
+
+def record_circuit_rejected():
+    LLM_CIRCUIT_REJECTED.inc()
 
 
 #Arka planda ayrı bir thread'de /metrics sunar (uygulamanın kendisiyle aynı işlem: sayaçlar bu işlemin belleğinde)

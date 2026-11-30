@@ -27,6 +27,7 @@ The Docker image uses Python 3.13 like the local venv and CI.
 | Ingestion | `services/ingestion.py` | PDF → chunks (`split_pages`, `prepare_chunks`) → ChromaDB (`process_pdf`), document deletion |
 | Database build | `scripts/build_db.py` | Builds a new database from the PDFs; see [configuration.md](configuration.md#building-a-database) |
 | Query | `services/query.py` | Retrieval, threshold, reranking (`rerank_chunks`, shared `rerank_scores` with eval), prompt, real token counting (`usage_metadata`), startup warm-up (`warm_up`), per-question timing log (`Süreler: ...`) |
+| Circuit breaker | `services/circuit_breaker.py` | Stops calling Gemini for a while after repeated errors; see [Circuit breaker](#circuit-breaker) |
 | Fake LLM | `services/fake_llm.py` | Gemini replacement for load tests (`LLM_MODE=fake`); see [configuration.md](configuration.md#fake-llm-mode) |
 | Load test | `scripts/load_test.py` | See [Load test](#load-test) |
 | Token limit | `services/usage.py` | Global token counter stored in SQLite |
@@ -168,6 +169,9 @@ in the app's memory and start from zero when it restarts.
 | `llm_errors_total` | counter | `kind` (`timeout`, `quota`, `server`, `connection`) | Failed LLM calls, also counted in fake mode |
 | `llm_tokens_total` | counter | `kind` (`input`, `thinking`, `output`) | Gemini tokens; not counted in fake mode (made-up numbers) or when Gemini sends no usage data |
 | `rag_llm_mode` | gauge | `mode` (`gemini`, `fake`) | `1` for the active mode; shows a server left in fake mode |
+| `llm_circuit_state` | gauge | — | Circuit breaker state: `0` closed, `1` open, `2` half-open |
+| `llm_circuit_opens_total` | counter | `kind` | How often the circuit opened, by the error that opened it |
+| `llm_circuit_rejected_total` | counter | — | Questions rejected with `503` while the circuit was open (not in `llm_errors_total`: Gemini was not called) |
 | `process_*`, `python_*` | — | — | Memory, CPU, open files, GC; added by the library (`process_*` only on Linux, i.e. in Docker) |
 
 **Labels.** `route` is the route template (`/documents/{name}`), never the real path; requests that match no route
@@ -176,3 +180,35 @@ labels: they would leak data and create a new series for every value.
 
 Reading a histogram: `_bucket{le="0.5"} 5` means 5 requests took 0.5 s or less; `_sum / _count` is the average.
 Percentiles (p95), rates and alerts are PromQL queries in Prometheus (`notes2.md` Faz 6).
+
+## Circuit breaker
+
+When Gemini is down, every question would wait for both attempts (about 40 s) and still fail.
+`services/circuit_breaker.py` stops calling Gemini for a while after repeated errors, so users get a quick `503`
+instead.
+
+| State | Behavior | Next |
+|---|---|---|
+| closed | Normal; every question goes to Gemini. Consecutive errors are counted | `circuit_failure_threshold` (3) consecutive errors → open |
+| open | Questions are rejected with `503` before search and rerank (no CPU used), Gemini is not called | After `circuit_open_seconds` (40) → half-open |
+| half-open | One question goes through as a trial; others arriving meanwhile get `503` at once | Trial answered → closed; trial failed → open again (timer restarts) |
+
+- **Counted errors:** only temporary ones, `timeout`, `connection`, `server` and `quota`. Unclassified errors (wrong
+  key or model name, `500`) do not count, as waiting does not fix them. `BILGI_YOK` and empty answers are not errors:
+  Gemini answered, so they count as success. A success resets the count.
+- **Trial without Gemini:** if the trial question ends before reaching Gemini (filtered by a threshold, empty
+  database, or an unexpected error), the trial is released and the next question becomes the trial; otherwise the
+  circuit would stay half-open forever.
+- **Response:** `503` with the quota message if the circuit opened because of the quota, otherwise the server message;
+  also `503` (not `504`) when it opened because of timeouts, since this request did not wait. The `Retry-After`
+  header gives the seconds left (`10` while a trial is running). No tokens are recorded.
+- **Readiness:** `/health/ready` shows `llm_circuit` but still returns `200`, because restarting the container would
+  not fix Gemini.
+- **Logs and metrics:** `WARNING` when the circuit opens, `INFO` for the trial, closing and each rejected question;
+  metrics `llm_circuit_*` ([Metrics](#metrics)).
+- **Fake mode:** fake errors count too, so it can be tried without Gemini: `LLM_MODE=fake` and
+  `FAKE_LLM_ERROR_RATE=1` in `.env` (`FAKE_LLM_ERROR_KIND=connection` fails at once), three questions, then the fourth
+  is rejected immediately.
+- The state is in the process memory: it starts closed on restart and, like the metrics, assumes a single worker.
+- **Tests:** the breaker is global, so tests that cause LLM errors reset it in `setUp`
+  (`get_circuit_breaker.cache_clear()`).

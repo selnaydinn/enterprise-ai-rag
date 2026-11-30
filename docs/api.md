@@ -20,7 +20,7 @@ without one it returns `401` before the endpoint runs, so no model, database or 
 | `GET` | `/static-pdfs/{name}` | Serves an uploaded PDF inline (used by the preview `iframe`) |
 | `GET` | `/` | Health message. Public |
 | `GET` | `/health/live` | Liveness: `{"status": "ok"}` while the process answers. Public |
-| `GET` | `/health/ready` | Readiness: `{"status": "ok", "llm_mode": "gemini"}` (or `"fake"`, see [configuration.md](configuration.md#fake-llm-mode)) when the database can be read, otherwise `503` `{"status": "unavailable"}`. Does not call Gemini. Public (used by the Docker `HEALTHCHECK`) |
+| `GET` | `/health/ready` | Readiness: `{"status": "ok", "llm_mode": "gemini", "llm_circuit": "closed"}` when the database can be read, otherwise `503` `{"status": "unavailable"}`. `llm_mode` is `gemini` or `fake` ([configuration.md](configuration.md#fake-llm-mode)); `llm_circuit` is `closed`, `open` or `half_open` ([development.md](development.md#circuit-breaker)) and is information only: an open circuit still returns `200`. Does not call Gemini. Public (used by the Docker `HEALTHCHECK`) |
 
 The health endpoints return only a status, never document names, counts or error details (the reason of a failed
 check is logged). Successful health checks are not logged; failed ones are.
@@ -110,5 +110,5 @@ digits and `-`).
 | `422` | Empty or too long question. `/upload-pdf/`: the file is a PDF but cannot be processed (corrupted, encrypted, or no extractable text such as a scanned PDF) |
 | `429` | `/query/`: token limit reached (the message includes the reset time). Only the app's own limit; the frontend locks the input on `429`. `/auth/login`: too many wrong passwords (the message includes the minutes left) |
 | `500` | Internal error (details are logged, never returned to the client). Also used for non-temporary Gemini errors such as an invalid API key or model name. Errors not handled by an endpoint return `{"detail": "Beklenmeyen bir hata oluştu."}` with CORS headers, so the frontend can read the message |
-| `503` | `/query/`: Gemini is temporarily unavailable. Separate messages for Gemini's own quota or rate limit (Google `429`) and for server or connection errors (Google `5xx`, network) |
+| `503` | `/query/`: Gemini is temporarily unavailable. Separate messages for Gemini's own quota or rate limit (Google `429`) and for server or connection errors (Google `5xx`, network). Also returned immediately, without searching or calling Gemini, while the circuit breaker is open ([development.md](development.md#circuit-breaker)); then a `Retry-After` header gives the seconds to wait and the message is the quota one if the circuit opened because of the quota, otherwise the server one |
 | `504` | `/query/`: Gemini did not answer within `llm_timeout_seconds` on any attempt |

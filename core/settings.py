@@ -93,6 +93,10 @@ class Settings(BaseSettings):
     #En kötü durumda bekleme yaklaşık deneme × zaman aşımı; kütüphane varsayılanı zaman aşımı yok, 6 deneme
     llm_timeout_seconds: float = 20
     llm_max_attempts: int = 2
+    #Devre kesici (notes2.md Faz 5, services/circuit_breaker.py): art arda bu kadar geçici LLM hatasında (timeout,
+    #connection, server, quota) devre açılır ve circuit_open_seconds boyunca sorular Gemini'ye gitmeden 503 alır
+    circuit_failure_threshold: int = 3
+    circuit_open_seconds: int = 40
     #Frontend'deki değerlerle aynı kalmalı (page.tsx MAX_UPLOAD_BYTES, ChatArea.tsx MAX_QUESTION_LENGTH)
     max_upload_mb: int = 20
     max_question_length: int = 500
@@ -155,6 +159,13 @@ class Settings(BaseSettings):
     def attempts_at_least_one(cls, value):
         if value < 1:
             raise ValueError("LLM_MAX_ATTEMPTS en az 1 olmalı (1 = yeniden deneme yok).")
+        return value
+
+    @field_validator("circuit_failure_threshold", "circuit_open_seconds")
+    @classmethod
+    def circuit_values_positive(cls, value, info):
+        if value < 1:
+            raise ValueError(f"{info.field_name.upper()} en az 1 olmalı.")
         return value
 
     #"FAKE" da kabul edilir; listede olmayan bir değer uygulamayı başlatmaz

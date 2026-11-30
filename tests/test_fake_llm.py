@@ -7,6 +7,7 @@ from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 
 from services import fake_llm
+from services.circuit_breaker import get_circuit_breaker
 from tests.test_query import QUESTION, chunk
 
 TEXT = "Devamsızlık süresi özürsüz 10 günü aşan öğrenciler başarısız sayılır."
@@ -26,6 +27,9 @@ class FakeLlmQueryTests(unittest.TestCase):
         #Sahte modda Gemini zinciri hiç kurulmamalı
         self.get_qa_chain = mock.patch.object(self.query, "get_qa_chain").start()
         self.addCleanup(mock.patch.stopall)
+        #Devre kesici global; sahte hatalar devreyi açıp sonraki testleri etkilemesin
+        get_circuit_breaker.cache_clear()
+        self.addCleanup(get_circuit_breaker.cache_clear)
 
     def ask(self, **values):
         base = {"llm_mode": "fake", "fake_llm_delay_seconds": 3, "fake_llm_error_rate": 0,

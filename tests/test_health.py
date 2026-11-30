@@ -6,6 +6,7 @@ from unittest import mock
 from fastapi.testclient import TestClient
 
 from core.log_setup import QuietHealthCheckFilter, is_quiet_health_check
+from services.circuit_breaker import get_circuit_breaker
 
 SECRET = "C:\\gizli\\yol chroma hatası"
 
@@ -24,6 +25,9 @@ class HealthEndpointTests(unittest.TestCase):
         self.get_db = mock.patch.object(self.main, "get_db").start()
         self.addCleanup(mock.patch.stopall)
         self.get_db.return_value.get.return_value = {"ids": ["h_x_p1_c0"]}
+        #Devre kesici global; her test kapalı devreyle başlar
+        get_circuit_breaker.cache_clear()
+        self.addCleanup(get_circuit_breaker.cache_clear)
 
     def test_live_is_ok_without_session(self):
         response = self.client.get("/health/live")
@@ -39,14 +43,14 @@ class HealthEndpointTests(unittest.TestCase):
         with self.with_mode("gemini"):
             response = self.client.get("/health/ready")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"status": "ok", "llm_mode": "gemini"})
+        self.assertEqual(response.json(), {"status": "ok", "llm_mode": "gemini", "llm_circuit": "closed"})
         self.get_db.return_value.get.assert_called_once_with(limit=1, include=[])
 
     #Yük testi script'i buna bakıp gerçek Gemini'ye yük göndermeyi reddediyor
     def test_ready_shows_fake_mode(self):
         with self.with_mode("fake"):
             response = self.client.get("/health/ready")
-        self.assertEqual(response.json(), {"status": "ok", "llm_mode": "fake"})
+        self.assertEqual(response.json(), {"status": "ok", "llm_mode": "fake", "llm_circuit": "closed"})
 
     #Doküman yüklenmemiş olabilir; boş DB hazır sayılır
     def test_empty_db_is_ready(self):
