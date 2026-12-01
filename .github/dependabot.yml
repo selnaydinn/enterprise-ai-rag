@@ -30,3 +30,14 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
+
+  #Compose'taki monitoring imajları (Prometheus, Grafana); backend imajı build ile, burada yok
+  #CI compose'u çalıştırmıyor: merge'den önce yerelde --profile monitoring up ile dashboard açılıyor mu bakılır
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    ignore:
+      #Prometheus LTS sürümünde tutuluyor: yalnızca patch gelir, LTS değişince elle yükseltilir
+      - dependency-name: "prom/prometheus"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]

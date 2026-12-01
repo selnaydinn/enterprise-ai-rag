@@ -239,7 +239,8 @@ docker compose --profile monitoring down        # without --profile, Prometheus 
 - **Memory.** Limits: Prometheus 256 MB, Grafana 192 MB. With WSL at 3 GB and the backend at 2.5 GB, avoid running a
   load test and a large upload while monitoring is on.
 - **Images.** `prom/prometheus:v3.13.5` (LTS) and `grafana/grafana:13.3.1` are pinned in `docker-compose.yml` and
-  updated by hand (Dependabot's `docker` entry only checks the `Dockerfile`). Grafana's image is about 500 MB on disk.
+  updated through Dependabot PRs (Prometheus: patch only; see `docs/development.md#dependency-updates`). Grafana's
+  image is about 500 MB on disk.
 - Configuration is in `monitoring/` (see [development.md](development.md#monitoring-prometheus--grafana)).
 
 ### Model cache
