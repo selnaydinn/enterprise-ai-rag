@@ -23,6 +23,7 @@ The Docker image uses Python 3.13 like the local venv and CI.
 | Settings | `core/settings.py` | All settings in one `pydantic-settings` class |
 | Logging | `core/log_setup.py` | Text/JSON log format, request ID (`RequestIdMiddleware`, `X-Request-ID`), per-request summary line |
 | Metrics | `core/metrics.py` | Prometheus metric definitions and the `/metrics` server; see [Metrics](#metrics) |
+| Monitoring | `monitoring/` | Prometheus config, Grafana data source and dashboard; see [Monitoring](#monitoring-prometheus--grafana) |
 | Model / DB / LLM | `core/config.py` | Created lazily once (`get_embeddings`, `get_db`, `get_llm`, `get_reranker`), loaded at startup |
 | Ingestion | `services/ingestion.py` | PDF → chunks (`split_pages`, `prepare_chunks`) → ChromaDB (`process_pdf`), document deletion |
 | Database build | `scripts/build_db.py` | Builds a new database from the PDFs; see [configuration.md](configuration.md#building-a-database) |
@@ -110,6 +111,8 @@ python scripts/load_test.py --pause 120 --limit 5                        # effec
   and the Docker base image monthly. Frontend minor/patch updates are grouped into one PR. Nothing is merged
   automatically; each PR runs CI. Vulnerability alerts and security PRs are enabled separately in the GitHub repository
   settings (Settings → Code security).
+- **Prometheus and Grafana images** (`docker-compose.yml`) are not checked by Dependabot (its `docker` entry only
+  reads the `Dockerfile`); update their pinned versions by hand. Prometheus uses the LTS line.
 - **torch is ignored** by Dependabot: its version is pinned in three places (`requirements.txt`, `Dockerfile`,
   `.github/workflows/ci.yml`) and must be updated in all of them together, by hand.
 - **Re-run the eval** before merging updates of `chromadb`, `sentence-transformers`, `langchain*` or `pypdf`. Passing
@@ -179,7 +182,44 @@ in the app's memory and start from zero when it restarts.
 labels: they would leak data and create a new series for every value.
 
 Reading a histogram: `_bucket{le="0.5"} 5` means 5 requests took 0.5 s or less; `_sum / _count` is the average.
-Percentiles (p95), rates and alerts are PromQL queries in Prometheus (`notes2.md` Faz 6).
+Percentiles (p95), rates and alerts are PromQL queries in Prometheus; see below.
+
+## Monitoring (Prometheus + Grafana)
+
+The app only exposes the current totals. Prometheus reads (scrapes) `rag-backend:9100/metrics` every 15 s and stores
+the values over time; Grafana queries Prometheus and draws the dashboard. How to start them:
+[configuration.md](configuration.md#monitoring).
+
+| File | Role |
+|---|---|
+| `monitoring/prometheus.yml` | What Prometheus reads and how often (retention is a start option in `docker-compose.yml`) |
+| `monitoring/grafana/provisioning/datasources/prometheus.yml` | Adds the Prometheus data source at startup (fixed `uid: prometheus`, used by the dashboard) |
+| `monitoring/grafana/provisioning/dashboards/dashboards.yml` | Loads the dashboards in `monitoring/grafana/dashboards/` |
+| `monitoring/grafana/dashboards/rag-backend.json` | The "RAG Backend" dashboard |
+
+**Dashboard.** Rows: status (backend reachable, circuit breaker, LLM mode, 5xx in the selected range), traffic by
+route and status, `/query/` p50/p95 and p95 per stage, no-result reasons, LLM errors and rejected questions, tokens,
+memory and CPU against the container limits. Counts use `increase` (requests per interval) rather than `rate`, as
+traffic is low; percentiles with only a few requests are rough, and ranges without requests are empty.
+
+**Changing the dashboard.** It is provisioned from the file with `allowUiUpdates: false`: changes in Grafana can be
+tried but not saved. To keep a change, export it (Share → Export → JSON), replace `rag-backend.json` with it, check the
+data source `uid` is still `prometheus`, and restart Grafana. Configuration lives in the repository, not in Grafana's
+volume, so the same dashboard appears on any machine.
+
+**Useful PromQL** (Prometheus query page, or a new Grafana panel):
+
+```promql
+up{job="rag-backend"}                                              # 1 = backend reachable
+sum by (status) (increase(http_requests_total[1h]))                # requests per status in the last hour
+histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{route="/query/"}[1h])))
+sum by (reason) (increase(rag_no_result_total[1d]))                # unanswered questions per reason, last day
+```
+
+Counters only grow and restart from zero with the app; always read them with `rate` / `increase`, which handle the
+restart. To fill the dashboard without spending the Gemini quota, run the load test in fake mode ([Load test](#load-test)).
+
+Alerts (Grafana alerting and a notification channel) are not set up yet (`notes2.md` Faz 6b).
 
 ## Circuit breaker
 

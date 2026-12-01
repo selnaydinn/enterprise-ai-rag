@@ -1,0 +1,15 @@
+#GRAFANA DASHBOARD YÜKLEYİCİ (notes2.md Faz 6)
+#Dashboard'un kendisi değil: Grafana açılırken bu klasördeki dashboard JSON'larını yükler
+apiVersion: 1
+
+providers:
+  - name: rag
+    #Grafana'da bu klasör altında görünür
+    folder: RAG
+    type: file
+    #Arayüzde değiştirilebilir ama kaydedilmez; kalıcı değişiklik için JSON dışa aktarılıp
+    #monitoring/grafana/dashboards'a konur (repo ile Grafana ayrışmasın)
+    allowUiUpdates: false
+    options:
+      #Container içindeki yol; docker-compose.yml'de ./monitoring/grafana/dashboards buraya bağlanır
+      path: /var/lib/grafana/dashboards

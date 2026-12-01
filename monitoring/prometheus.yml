@@ -1,0 +1,18 @@
+#PROMETHEUS AYARLARI (notes2.md Faz 6)
+#Prometheus backend'in /metrics adresini düzenli okur (scrape) ve değerleri kendi diskine yazar (geçmiş)
+#Backend'deki sayaçlar yalnızca o anki toplamı tutar ve yeniden başlayınca sıfırlanır; geçmiş burada
+#Saklama süresi bu dosyada değil, başlatma komutunda (docker-compose.yml, --storage.tsdb.retention.time)
+
+global:
+  #Okuma aralığı: grafiklerin çözünürlüğü. Daha kısa = daha çok disk ve CPU
+  scrape_interval: 15s
+  #Bir okuma bu sürede bitmezse başarısız sayılır (up = 0)
+  scrape_timeout: 10s
+
+scrape_configs:
+  #job etiketi: her serinin yanında job="rag-backend" olarak görünür
+  - job_name: rag-backend
+    #Aynı Docker ağında servis adıyla (docker-compose.yml: rag-backend); localhost olmaz, Prometheus'un container'ında
+    #localhost Prometheus'un kendisi. 9100 dışarıya yayınlanmıyor, yalnızca bu ağdan erişiliyor
+    static_configs:
+      - targets: ["rag-backend:9100"]

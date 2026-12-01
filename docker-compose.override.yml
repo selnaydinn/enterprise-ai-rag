@@ -24,3 +24,9 @@ services:
     environment:
       #Göz için okunaklı satırlar
       - LOG_FORMAT=text
+
+  #PromQL denemek ve hedefin durumunu görmek için Prometheus'un kendi arayüzü: http://localhost:9090
+  #Yalnızca --profile monitoring ile açılır; production'da port yayınlanmıyor
+  prometheus:
+    ports:
+      - "127.0.0.1:9090:9090"

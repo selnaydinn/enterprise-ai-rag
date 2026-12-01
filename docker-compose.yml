@@ -68,6 +68,77 @@ services:
           #Docker'ın WSL belleğinden (3 GB, .wslconfig) küçük olmalı, yoksa sınır işe yaramaz
           memory: 2500M
 
+  #METRİK TOPLAYICI (notes2.md Faz 6): backend'in /metrics'ini 15 sn'de bir okur, geçmişi volume'a yazar
+  #Yalnızca istendiğinde açılır: docker compose --profile monitoring up -d (profilsiz "up" yalnızca backend'i açar)
+  #Port yayınlanmıyor (giriş istemiyor); Grafana aynı ağdan prometheus:9090 adresinden okur
+  #Geliştirmede override dosyası 127.0.0.1:9090'a açıyor (PromQL denemek için)
+  prometheus:
+    #LTS sürüm (uzun süreli güvenlik desteği); latest değil, sürüm bilerek değiştirilir
+    image: prom/prometheus:v3.13.5
+    container_name: meb_prometheus
+    profiles: ["monitoring"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      #15 günden eski veriler silinir (düşük trafikte birkaç on MB)
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      #Ayar dosyası (neyi, ne sıklıkla okuyacağı) proje klasöründen, salt okunur; değişince yalnızca yeniden başlatılır
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      #Toplanan geçmiş: container silinse de kalır (docker compose down -v siler)
+      - prometheus_data:/prometheus
+    #Backend'den sonra başlar; hazır olmasını beklemez, ulaşamadığı sürece up = 0 yazıp denemeye devam eder
+    depends_on:
+      - rag-backend
+    deploy:
+      resources:
+        limits:
+          #WSL belleği 3 GB, backend sınırı 2.5 GB; gerçek kullanım bunun altında (notes2.md Faz 6)
+          memory: 256M
+
+  #GRAFİK ARAYÜZÜ (notes2.md Faz 6): Prometheus'tan okur, dashboard'u çizer. http://localhost:3001 (kullanıcı: admin)
+  #Yalnızca --profile monitoring ile açılır. Data source ve dashboard dosyalardan gelir (monitoring/grafana)
+  grafana:
+    #latest değil, sürüm bilerek değiştirilir. Dependabot'un docker ayarı yalnızca Dockerfile'a bakıyor; bu imajlar elle
+    #güncellenir (docs/development.md#monitoring-prometheus--grafana)
+    image: grafana/grafana:13.3.1
+    container_name: meb_grafana
+    profiles: ["monitoring"]
+    ports:
+      #3000 frontend'de; 127.0.0.1: yalnızca bu bilgisayardan. Bulutta dışarıdan erişim Faz B'de (Caddy veya SSH tüneli)
+      - "127.0.0.1:3001:3000"
+    #Parola boşsa Grafana hiç başlamaz (varsayılan admin/admin ile açılmasın); /run.sh imajın normal başlatma komutu
+    #Compose'un ${VAR:?} kontrolü kullanılmadı: profil kapalıyken de bütün dosya için çalışır, backend de başlamazdı
+    #$$: değişkeni Compose değil container içindeki shell okur
+    entrypoint: ["sh", "-c", "[ -n \"$$GF_SECURITY_ADMIN_PASSWORD\" ] || { echo 'GRAFANA_ADMIN_PASSWORD .env içinde tanımlı değil'; exit 1; }; exec /run.sh"]
+    environment:
+      #Yalnızca ilk açılışta (grafana_data boşken) admin hesabını oluşturmak için okunur; sonra .env'de değiştirmek
+      #parolayı değiştirmez (arayüzden: Profile → Change password)
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-}
+      #Giriş yapmadan görülemez, kimse kendine hesap açamaz
+      - GF_AUTH_ANONYMOUS_ENABLED=false
+      - GF_USERS_ALLOW_SIGN_UP=false
+      #Grafana'ya kullanım istatistiği, güncelleme kontrolü ve haber akışı için internete istek atılmaz
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+      - GF_ANALYTICS_CHECK_FOR_UPDATES=false
+      - GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES=false
+      - GF_NEWS_NEWS_FEED_ENABLED=false
+    volumes:
+      #Data source ve dashboard yükleyici (monitoring/grafana/provisioning), salt okunur
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      #Dashboard JSON'ları; yol provisioning/dashboards/dashboards.yml ile aynı olmalı
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      #Grafana'nın kendi verisi (admin hesabı, oturumlar); container silinse de kalır
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    deploy:
+      resources:
+        limits:
+          memory: 192M
+
 #Docker'ın yönettiği kalıcı alan (proje klasöründe görünmez)
 volumes:
   hf_cache:
+  prometheus_data:
+  grafana_data:
