@@ -111,8 +111,10 @@ python scripts/load_test.py --pause 120 --limit 5                        # effec
   and the Docker base image monthly. Frontend minor/patch updates are grouped into one PR. Nothing is merged
   automatically; each PR runs CI. Vulnerability alerts and security PRs are enabled separately in the GitHub repository
   settings (Settings → Code security).
-- **Prometheus and Grafana images** (`docker-compose.yml`) are not checked by Dependabot (its `docker` entry only
-  reads the `Dockerfile`); update their pinned versions by hand. Prometheus uses the LTS line.
+- **Prometheus and Grafana images** (`docker-compose.yml`) are checked monthly by Dependabot's `docker-compose` entry.
+  Prometheus stays on the LTS line: only patch updates are proposed; move to a new LTS by hand. CI does not run the
+  monitoring containers, so before merging such a PR start them locally (`docker compose --profile monitoring up -d`)
+  and check that Grafana opens the dashboard.
 - **torch is ignored** by Dependabot: its version is pinned in three places (`requirements.txt`, `Dockerfile`,
   `.github/workflows/ci.yml`) and must be updated in all of them together, by hand.
 - **Re-run the eval** before merging updates of `chromadb`, `sentence-transformers`, `langchain*` or `pypdf`. Passing

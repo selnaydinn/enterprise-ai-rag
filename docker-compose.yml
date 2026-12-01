@@ -99,8 +99,8 @@ services:
   #GRAFİK ARAYÜZÜ (notes2.md Faz 6): Prometheus'tan okur, dashboard'u çizer. http://localhost:3001 (kullanıcı: admin)
   #Yalnızca --profile monitoring ile açılır. Data source ve dashboard dosyalardan gelir (monitoring/grafana)
   grafana:
-    #latest değil, sürüm bilerek değiştirilir. Dependabot'un docker ayarı yalnızca Dockerfile'a bakıyor; bu imajlar elle
-    #güncellenir (docs/development.md#monitoring-prometheus--grafana)
+    #latest değil, sürüm bilerek değiştirilir. Yeni sürümler için Dependabot PR açar (docker-compose girdisi);
+    #CI bunları test etmez, merge'den önce yerelde denenir (docs/development.md#dependency-updates)
     image: grafana/grafana:13.3.1
     container_name: meb_grafana
     profiles: ["monitoring"]
