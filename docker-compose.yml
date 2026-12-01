@@ -101,7 +101,7 @@ services:
   grafana:
     #latest değil, sürüm bilerek değiştirilir. Yeni sürümler için Dependabot PR açar (docker-compose girdisi);
     #CI bunları test etmez, merge'den önce yerelde denenir (docs/development.md#dependency-updates)
-    image: grafana/grafana:13.3.1
+    image: grafana/grafana:13.3.2
     container_name: meb_grafana
     profiles: ["monitoring"]
     ports:
