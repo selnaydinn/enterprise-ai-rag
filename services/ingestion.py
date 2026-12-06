@@ -2,7 +2,9 @@ import os
 import re
 import hashlib
 import logging
-from langchain_community.document_loaders import PyPDFLoader
+from datetime import datetime
+from langchain_core.documents import Document
+from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 from core.config import get_db
 from core.settings import get_settings
@@ -30,6 +32,42 @@ def hash_pdf(pdf_path):
 #yalnızca boşluktan oluşan satırları boş satıra çeviriyoruz (diğer satır sonlarına dokunmuyoruz)
 def normalize_blank_lines(text):
     return re.sub(r"\n[^\S\n]+(?=\n)", "\n", text)
+
+#PDF OKUMA (langchain-community'deki PyPDFLoader'ın yerine; paket bakım almıyor, yalnızca bunun için kuruluydu)
+#PyPDFLoader'ın varsayılan ayarlarıyla birebir aynı çıktı (scripts/compare_pdf_extraction.py ile doğrulandı):
+#  metin:    sayfa başına page.extract_text(extraction_mode="plain"), baş ve sondaki boşluklar atılmış
+#  metadata: PDF'in kendi bilgileri (anahtarlar "/" olmadan, küçük harf; tarihler ISO) + source, total_pages,
+#            page (0'dan başlar) ve page_label. Uygulama yalnızca page / page_label'ı okuyor; diğerleri DB'de eski
+#            kayıtlarla aynı biçimde kalsın diye korunuyor
+#Okuma hataları pypdf'in kendi hataları olarak (PyPdfError) yukarı çıkar
+def load_pdf_pages(pdf_path):
+    reader = PdfReader(pdf_path)
+    info = {"producer": "PyPDF", "creator": "PyPDF", "creationdate": ""} | dict(reader.metadata or {})
+    base = _pdf_metadata(info | {"source": str(pdf_path), "total_pages": len(reader.pages)})
+    return [Document(page_content=page.extract_text(extraction_mode="plain").strip(),
+                     metadata=base | {"page": number, "page_label": reader.page_labels[number]})
+            for number, page in enumerate(reader.pages)]
+
+
+#PyPDFLoader'daki metadata temizliğinin aynısı (langchain_community _purge_metadata)
+def _pdf_metadata(raw):
+    metadata = {}
+    for key, value in raw.items():
+        if type(value) not in (str, int):
+            value = str(value)
+        key = key.removeprefix("/").lower()
+        if key in ("creationdate", "moddate"):
+            try:
+                metadata[key] = datetime.strptime(value.replace("'", ""), "D:%Y%m%d%H%M%S%z").isoformat("T")
+            except ValueError:
+                metadata[key] = value
+        elif key in ("page_count", "file_path"):
+            metadata[{"page_count": "total_pages", "file_path": "source"}[key]] = value
+            metadata[key] = value
+        else:
+            metadata[key] = value.strip() if isinstance(value, str) else value
+    return metadata
+
 
 #Bir PDF'in DB'deki durumu (aynı PDF kontrolü ve yarım kalan yüklemeler; notes2.md Faz 2, sahipsiz parçalar)
 #  missing:    hiç parçası yok
@@ -189,9 +227,8 @@ def prepare_chunks(pdf_path, strategy=None):
     #PDFi sayfa sayfa döküman objesi yaptık
     #"%PDF-" ile başlayıp okunamayan dosyalar (bozuk, şifreli, boş) burada yakalanıyor
     #pypdf'in tüm okuma hataları PyPdfError'dan türüyor (PdfReadError, FileNotDecryptedError, EmptyFileError...)
-    loader = PyPDFLoader(pdf_path)
     try:
-        pages = loader.load()
+        pages = load_pdf_pages(pdf_path)
     except PyPdfError as exc:
         logger.warning(f"{pdf_name} okunamadı ({type(exc).__name__}).")
         raise PdfUnreadableError("Dosya okunamadı; bozuk veya şifreli olabilir.") from exc

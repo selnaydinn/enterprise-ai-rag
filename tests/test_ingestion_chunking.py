@@ -47,7 +47,7 @@ class PrepareAndProcessTests(unittest.TestCase):
     def setUp(self):
         self.ingestion = import_ingestion()
         patches = [
-            mock.patch.object(self.ingestion, "PyPDFLoader"),
+            mock.patch.object(self.ingestion, "load_pdf_pages"),
             mock.patch.object(self.ingestion, "hash_pdf", return_value="deadbeef"),
             mock.patch.object(self.ingestion.os.path, "exists", return_value=True),
             mock.patch.object(self.ingestion, "get_db"),
@@ -58,7 +58,7 @@ class PrepareAndProcessTests(unittest.TestCase):
         self.get_db = patches[3].start()
         for p in patches:
             self.addCleanup(p.stop)
-        self.loader.return_value.load.return_value = [long_page(1, 0), long_page(2, 4)]
+        self.loader.return_value = [long_page(1, 0), long_page(2, 4)]
 
     def prepare(self, **kwargs):
         with self.assertLogs("EnterpriseAI", level="INFO"):
@@ -106,7 +106,7 @@ class PrepareAndProcessTests(unittest.TestCase):
     def test_process_with_given_db_does_not_open_app_db(self):
         #32'den fazla chunk: en az iki paket
         pages = [long_page(n, n) for n in range(12)]
-        self.loader.return_value.load.return_value = pages
+        self.loader.return_value = pages
         db = SimpleNamespace(add_documents=mock.Mock())
         with self.assertLogs("EnterpriseAI", level="INFO"):
             result = self.ingestion.process_pdf("rapor.pdf", db=db, strategy="page")
@@ -161,12 +161,12 @@ class ProcessIntoFakeDb(unittest.TestCase):
 
     def setUp(self):
         self.ingestion = import_ingestion()
-        self.loader = mock.patch.object(self.ingestion, "PyPDFLoader").start()
+        self.loader = mock.patch.object(self.ingestion, "load_pdf_pages").start()
         self.hash = mock.patch.object(self.ingestion, "hash_pdf").start()
         mock.patch.object(self.ingestion.os.path, "exists", return_value=True).start()
         self.addCleanup(mock.patch.stopall)
         #32'den fazla chunk: en az iki paket
-        self.loader.return_value.load.return_value = [long_page(n, n) for n in range(12)]
+        self.loader.return_value = [long_page(n, n) for n in range(12)]
 
     def process(self, db, pdf_hash):
         self.hash.return_value = pdf_hash

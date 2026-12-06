@@ -3,6 +3,7 @@ import re
 import time
 from functools import lru_cache
 import httpx
+import httpx2
 from google.genai import errors as genai_errors
 from langchain_core.prompts import ChatPromptTemplate
 from core.config import get_db, get_llm, get_reranker
@@ -107,14 +108,21 @@ class LLMUnavailableError(Exception):
 #Yeniden denemeler bitince Google SDK'sı son hatayı olduğu gibi fırlatıyor; 4xx hatalarını LangChain kendi hatasıyla
 #sarıyor (asıl Google hatası __cause__'da). Zincirde asıl hatayı arıyoruz
 #None: geçici değil (geçersiz key, yanlış model adı, bilinmeyen hata); bugünkü genel 500 ile ele alınır
+#google-genai 3.x istekleri httpx2 ile yapıyor (httpx'in ayrı paket adıyla çatalı; sınıfları httpx'inkilerin alt sınıfı
+#değil). İkisi de tanınıyor: sahte LLM ve testler httpx hatası fırlatıyor. Biri unutulursa timeout'lar 500 olur ve
+#circuit breaker açılmaz (2026-12-06'da gerçek çağrıyla görüldü)
+TIMEOUT_ERRORS = (httpx.TimeoutException, httpx2.TimeoutException)
+TRANSPORT_ERRORS = (httpx.TransportError, httpx2.TransportError)
+
+
 def classify_llm_error(exc):
     seen = set()
     while exc is not None and id(exc) not in seen:
         seen.add(id(exc))
         #TimeoutException da TransportError'ın alt sınıfı; önce kontrol ediliyor
-        if isinstance(exc, httpx.TimeoutException):
+        if isinstance(exc, TIMEOUT_ERRORS):
             return "timeout"
-        if isinstance(exc, httpx.TransportError):
+        if isinstance(exc, TRANSPORT_ERRORS):
             return "connection"
         if isinstance(exc, genai_errors.APIError):
             if exc.code == 429:

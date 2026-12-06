@@ -4,6 +4,7 @@ import unittest
 from unittest import mock
 
 import httpx
+import httpx2
 from google.genai import errors as genai_errors
 from langchain_google_genai.chat_models import ChatGoogleGenerativeAIError
 from langchain_core.documents import Document
@@ -405,6 +406,10 @@ class PrepareChunksTests(unittest.TestCase):
             (google_error(genai_errors.ServerError, 500, "INTERNAL"), "server"),
             (httpx.ReadTimeout("zaman aşımı"), "timeout"),
             (httpx.ConnectError("bağlantı yok"), "connection"),
+            #google-genai 3.x'in gerçekte fırlattığı httpx2 hataları (httpx'inkilerin alt sınıfı değil)
+            (httpx2.ReadTimeout("zaman aşımı"), "timeout"),
+            (httpx2.ConnectTimeout("bağlanırken zaman aşımı"), "timeout"),
+            (httpx2.ConnectError("bağlantı yok"), "connection"),
             #Geçici olmayan hatalar (geçersiz key, yetki, yanlış model) genel 500'e bırakılır
             (wrapped(google_error(genai_errors.ClientError, 400, "INVALID_ARGUMENT")), None),
             (wrapped(google_error(genai_errors.ClientError, 403, "PERMISSION_DENIED")), None),

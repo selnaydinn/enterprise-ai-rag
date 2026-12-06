@@ -9,6 +9,16 @@ Ayrıntılar (dosyalar, riskler, ek RAM) "Yol haritası" tablosunda; gerekçeler
 Önerilen sıra: 0b → 1 → 2 → L → 3 → 4 → 5 → (6, 7, 8...). B ve B2 yayına alma kararıyla öne çekilir; R ve S bağımsızdır.
 Güncel sıra (2026-12-06, kullanıcı kararı): Temizlik (Dependabot PR'ları, eski branch'ler) → Faz R → Faz S → production'a geçiş (3, kararlar, 10, B, B2). Faz Q, R ile birlikte başlar (eval kuralı R'nin ön koşulu).
 
+**Temizlik: bağımlılıklar (2026-12-06)**
+- ✅ Dependabot PR'ları: küçük güncellemeler merge edildi (Actions v7, python-dotenv, frontend minor/patch, Next 16.5); birleşik hâl yerelde, Docker'da ve smoke testte denendi
+- ✅ pypdf 7.2.0 (Faz R'deki deney)
+- ✅ langchain toplu güncelleme: core 1.9.1, google-genai entegrasyonu 4.5.4, huggingface 1.3.0, chroma 1.2.0, text-splitters 1.2.0. Eval tabanla birebir aynı, parçalar 9/9 PDF'te aynı
+  - `langchain-community` kaldırıldı (bakım almıyor; yalnızca `PyPDFLoader` için vardı). Yerine `services/ingestion.py` `load_pdf_pages` (pypdf doğrudan); metin ve metadata 9/9 PDF'te PyPDFLoader ile aynı
+  - Bulgu: Google SDK'sı 3.x istekleri `httpx2` ile yapıyor; `classify_llm_error` yalnızca `httpx` hatalarını tanıdığı için timeout'lar 500 olacak, circuit breaker açılmayacaktı. İkisi de tanınıyor, test eklendi; gerçek çağrıyla doğrulandı. `google-genai` ve `httpx2` artık `requirements.txt`'te sabit
+  - Not: langchain-google-genai, gemini-2.5-flash için `temperature`'ı göndermiyor (model sabit örnekleme kullanıyor; uyarı logu). `LLM_TEMPERATURE` bu modelde etkisiz
+- ❌ `dependabot.yml`: langchain grubu, @types/node ve TypeScript major'larını yok sayma, Python imajında yalnızca patch. CI: `push: main` ve frontend `npm run build`
+- ❌ Açık PR'lar: Grafana 13.3.2 (yerelde dene), ESLint 10 (CI'ya bak), TypeScript 7 ve Python 3.15 imajı (kapat), üç langchain PR'ı (bu güncelleme merge edilince kapat)
+
 **Faz 0b: Log temizliği**
 - ✅ Upload logunda tam yol yerine yalnızca dosya adı (`main.py`, test: `test_upload_logs_name_not_full_path`)
 

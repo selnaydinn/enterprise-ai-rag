@@ -26,7 +26,7 @@ class LoaderErrorTests(unittest.TestCase):
         self.db = mock.Mock()
         patches = [
             mock.patch.object(self.ingestion, "get_db", return_value=self.db),
-            mock.patch.object(self.ingestion, "PyPDFLoader"),
+            mock.patch.object(self.ingestion, "load_pdf_pages"),
             mock.patch.object(self.ingestion, "hash_pdf", return_value="deadbeef"),
             mock.patch.object(self.ingestion.os.path, "exists", return_value=True),
         ]
@@ -39,7 +39,7 @@ class LoaderErrorTests(unittest.TestCase):
     def test_pypdf_errors_become_unreadable(self):
         for error in [PdfReadError("EOF marker not found"), FileNotDecryptedError("şifreli"), EmptyFileError("boş")]:
             with self.subTest(error=type(error).__name__):
-                self.loader.return_value.load.side_effect = error
+                self.loader.side_effect = error
                 with self.assertLogs("EnterpriseAI", level="WARNING") as logs, \
                      self.assertRaises(self.ingestion.PdfUnreadableError) as raised:
                     self.ingestion.process_pdf("rapor.pdf")
@@ -52,13 +52,13 @@ class LoaderErrorTests(unittest.TestCase):
 
     #pypdf dışındaki hatalar (örn. disk) kullanıcı kaynaklı sayılmıyor; main.py'de genel 500'e düşüyor
     def test_other_errors_are_not_converted(self):
-        self.loader.return_value.load.side_effect = OSError("disk hatası")
+        self.loader.side_effect = OSError("disk hatası")
         with self.assertLogs("EnterpriseAI", level="INFO"), self.assertRaises(OSError):
             self.ingestion.process_pdf("rapor.pdf")
         self.db.add_documents.assert_not_called()
 
 
-#Gerçek PyPDFLoader ile bellekte üretilmiş PDF'ler; DB sahte
+#Gerçek pypdf okumasıyla (load_pdf_pages) bellekte üretilmiş PDF'ler; DB sahte
 class RealPdfTests(unittest.TestCase):
 
     def setUp(self):

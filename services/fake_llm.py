@@ -6,8 +6,9 @@ from langchain_core.messages import AIMessage
 
 #SAHTE LLM (LLM_MODE=fake, notes2.md Faz L)
 #Gemini'nin yerine geçer; geri kalan akış (arama, reranker, BILGI_YOK kontrolü, süre logu, hata eşleme) gerçek çalışır
-#Gerçek cevapla aynı biçimde AIMessage döner; hatalarda Gemini'nin fırlattığı httpx hatalarını fırlatır, böylece
+#Gerçek cevapla aynı biçimde AIMessage döner; hatalarda httpx zaman aşımı / bağlantı hatası fırlatır, böylece
 #services/query.py classify_llm_error → WARNING log → 504/503 yolu aynen kullanılır
+#(Gerçek Gemini, google-genai 3.x'ten beri aynı hataların httpx2 sürümünü fırlatıyor; classify_llm_error ikisini de tanıyor)
 
 FAKE_PREFIX = "[SAHTE CEVAP]"
 QUOTE_CHARS = 200
