@@ -1,12 +1,13 @@
 # Enterprise AI — Production Hazırlığı: Mimari Analiz
 
-> İlk analiz: 2026-11-11 · Son güncelleme: 2026-11-30
+> İlk analiz: 2026-11-11 · Son güncelleme: 2026-12-06
 > Bu dosya production yol haritası ve tek açık iş listesi. `notes.md` 2026-11-12'de kapandı; açık maddeleri (#13, #25, #43) aşağıdaki fazlara taşındı.
 
 ## Yapılacaklar
 
 Ayrıntılar (dosyalar, riskler, ek RAM) "Yol haritası" tablosunda; gerekçeler §1–17'de.
 Önerilen sıra: 0b → 1 → 2 → L → 3 → 4 → 5 → (6, 7, 8...). B ve B2 yayına alma kararıyla öne çekilir; R ve S bağımsızdır.
+Güncel sıra (2026-12-06, kullanıcı kararı): Temizlik (Dependabot PR'ları, eski branch'ler) → Faz R → Faz S → production'a geçiş (3, kararlar, 10, B, B2). Faz Q, R ile birlikte başlar (eval kuralı R'nin ön koşulu).
 
 **Faz 0b: Log temizliği**
 - ✅ Upload logunda tam yol yerine yalnızca dosya adı (`main.py`, test: `test_upload_logs_name_not_full_path`)
@@ -166,6 +167,14 @@ Ayrıntılar (dosyalar, riskler, ek RAM) "Yol haritası" tablosunda; gerekçeler
 - ❌ Yedekleme
 
 **Faz R: Retrieval kalitesi (notes.md #13)**
+- ✅ pypdf 6.21.4 → 7.2.0 deneyi (2026-12-06). Ayrıntılar `eval/README.md` "Current results"
+  - Metin: 7.2.0 1.928 boşluk siliyor (1.237'si kelime içinde: `Eğ itim` → `Eğitim`), başka hiçbir karakter değişmiyor (`scripts/compare_pdf_extraction.py`)
+  - Güncel taban (80 + 55 soru, bugünkü DB): kanıt Gemini'ye 79/80, MRR 0.933, yakın negatif 10/44, kapsam dışı 0/11
+  - 7.2.0 ile yeniden kurulan DB (`chroma_db_pypdf7`): 77/80, MRR 0.908; negatifler ve eşik payı aynı. Kayıp q21, q54, q74; kazanç q78
+  - Sebep metin değil parça sınırları: kısalan metin 1200 karakterlik pencereleri kaydırıyor (q54'ün kanıt cümlesi parçanın başından ortasına düştü)
+  - Karar: pypdf 7.2.0'a geçildi (12 güvenlik düzeltmesi, PDF yükleme yolu); production DB (`chroma_db_normalization`) değişmedi. Yalnızca yeni yüklenen PDF'ler 7.2.0 metniyle parçalanıyor. DB, parçalama değişikliğiyle birlikte yeniden kurulacak
+  - ⚠️ DB şu an karışık: smoke testte `KanMerkezleriYonetmelik.pdf` silinip yeniden yüklendi (72 → 73 parça, 7.2.0 metni). Eval'de bu PDF'te q54 ve q74 kaybedilmişti; Faz R'deki yeniden kuruluma kadar bilerek böyle bırakıldı (kullanıcı kararı, 2026-12-06)
+- ❌ Parça sınırı hassasiyeti: sabit 1200/300 karakterlik bölme, metindeki küçük değişikliklerde kanıtın parça içindeki yerini kaydırıp ±2–3 soruluk oynamaya yol açıyor. Madde bazlı bölme (`chunking_strategy=madde`, `eval/experiment_A_results/`) 7.2.0 metniyle yeniden ölçülecek; DB bundan sonra yeniden kurulur
 - ❌ q23 (vektör araması doğru parçayı kaçırıyor)
 - ❌ Hibrit arama denemesi (anahtar kelime + vektör)
 - ❌ Deneme C (Gemini kotası uygunken)
@@ -179,6 +188,10 @@ Ayrıntılar (dosyalar, riskler, ek RAM) "Yol haritası" tablosunda; gerekçeler
 - ❌ Chroma server mode + ayrı ingestion worker (DB kopyasında)
 - ❌ Birden fazla uygulama kopyasına geçerken: açılıştaki yarım yükleme temizliği (`check_documents`) devam eden yüklemeyi yarım sanıp siler. Yükleme durum kaydı + kalp atışı (yalnızca uzun süredir sinyal gelmeyenler temizlenir) veya temizliği tek ingestion işçisine vermek. Kullanıcıya özel dokümanlarda silme hash'e göre olduğu için kullanıcı bilgisi de gerekir; frontend'de yükleme durumu (yükleniyor / başarısız)
 - ⚠️ Ön koşul: chromadb'nin sunucu modu açıkları (pre-auth code injection, code injection, RBAC/tenant yetki açıkları; GitHub Dependabot uyarıları 2026-11-12'de "embedded kullanılıyor" gerekçesiyle dismiss edildi) düzeltilmiş bir sürüm çıkmadan bu faz yapılmaz. Sunucu modunda bu açıklar doğrudan geçerli olur
+
+**Faz Q: Kalite güvencesi (2026-12-06'da eklendi)**
+- ❌ Eval regresyon kuralı: CI eval çalıştırmıyor (modeller ağır). Retrieval'a dokunan her PR'da (`services/query.py`, `services/chunking.py`, `services/ingestion.py`, eşikler, reranker ayarları) `eval/evaluate_evidence.py` + `eval/evaluate_negative.py` sonuçları `eval/results/` ile karşılaştırılıp PR açıklamasına eklenir. Önce yazılı kural (`docs/development.md`); gerekirse sonra elle tetiklenen ayrı bir CI işi
+- ❌ Cevap kalitesi geri bildirimi: frontend'de her cevaba 👍/👎; backend'de bir endpoint ve `rag_feedback_total{vote}` metriği (Grafana'ya panel). Production'da kaliteyi ölçebileceğimiz tek gerçek sinyal. Soru metni, cevap ya da kullanıcı metrik etiketi olmaz; 👎 alan cevapların incelenmesi gerekirse yalnızca request ID loglanır
 
 **Verilecek kararlar**
 - ❌ Sentry için SaaS ücretsiz plan mı? (Self-hosted ~4 GB+ RAM istiyor, önerilmez)
