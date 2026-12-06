@@ -1,10 +1,10 @@
-#PDF metin çıkarma karşılaştırması: bir kütüphane güncellemesi (pypdf, langchain-community, chunking kodu) yeni yüklenen
+#PDF metin çıkarma karşılaştırması: bir kütüphane güncellemesi (pypdf, langchain-text-splitters, okuma/chunking kodu) yeni yüklenen
 #PDF'lerin metnini ve parçalarını değiştiriyor mu? (notes2.md Temizlik: pypdf 6.21.4 → 7.2.0)
 #
 #Neden gerekli: güncelleme DB'deki mevcut parçalara dokunmaz, yalnızca yeni yüklenen PDF'leri (ve build_db.py ile yeniden
 #kurulan DB'yi) etkiler. Metin farklı çıkarsa DB'de iki farklı biçimde parça birikir. Unit testler bunu göstermez
 #
-#Uygulamanın kendi yolu kullanılır (services/ingestion.py prepare_chunks: PyPDFLoader → normalize_blank_lines → parçalama)
+#Uygulamanın kendi yolu kullanılır (services/ingestion.py prepare_chunks: load_pdf_pages → normalize_blank_lines → parçalama)
 #DB'ye, modellere ve Gemini'ye dokunulmaz; PDF'ler yalnızca okunur
 #
 #Kullanım (iki aşama; aynı sanal ortamda sürüm değiştirerek):
@@ -65,14 +65,13 @@ def classify_text(old, new):
 #Tek PDF: sayfa metinleri (normalize edilmiş, uygulamanın parçaladığı hâli) ve uygulamanın ürettiği parçalar
 #Sayfalar ayrıca okunur: prepare_chunks sayfaları döndürmüyor; parça sınırları kaysa da metin sayfa düzeyinde karşılaştırılır
 def extract_pdf(pdf_path, strategy):
-    from langchain_community.document_loaders import PyPDFLoader
-    from services.ingestion import PdfUnreadableError, normalize_blank_lines, prepare_chunks
+    from services.ingestion import PdfUnreadableError, load_pdf_pages, normalize_blank_lines, prepare_chunks
 
     try:
         prepared = prepare_chunks(str(pdf_path), strategy)
     except PdfUnreadableError as exc:
         return {"error": str(exc), "pages": [], "chunks": []}
-    pages = [normalize_blank_lines(doc.page_content) for doc in PyPDFLoader(str(pdf_path)).load()]
+    pages = [normalize_blank_lines(doc.page_content) for doc in load_pdf_pages(str(pdf_path))]
     chunks = [{"id": cid, "page": doc.metadata["page_number"], "text": doc.page_content}
               for cid, doc in zip(prepared["ids"], prepared["chunks"])]
     return {"error": None, "pages": pages, "chunks": chunks}
@@ -94,11 +93,11 @@ def run_extract(args):
     result = {
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "pypdf": pypdf_version,
-        "langchain_community": package_version("langchain-community"),
+        "langchain_text_splitters": package_version("langchain-text-splitters"),
         "strategy": strategy,
         "pdfs": {},
     }
-    print(f"pypdf {pypdf_version} · langchain-community {result['langchain_community']} · strateji {strategy}")
+    print(f"pypdf {pypdf_version} · langchain-text-splitters {result['langchain_text_splitters']} · strateji {strategy}")
     for path in pdf_paths:
         data = extract_pdf(path, strategy)
         result["pdfs"][path.name] = data
@@ -177,8 +176,11 @@ def compare_runs(old, new, examples=3):
 
 
 def print_report(old, new, results):
-    print(f"Eski: pypdf {old['pypdf']} · langchain-community {old['langchain_community']} · strateji {old['strategy']}")
-    print(f"Yeni: pypdf {new['pypdf']} · langchain-community {new['langchain_community']} · strateji {new['strategy']}")
+    #Eski çıktılarda langchain-community sürümü yazıyordu (PDF'ler o paketle okunuyordu); yenilerde text-splitters
+    for label, run in (("Eski", old), ("Yeni", new)):
+        lib = (f"langchain-text-splitters {run['langchain_text_splitters']}" if "langchain_text_splitters" in run
+               else f"langchain-community {run.get('langchain_community')}")
+        print(f"{label}: pypdf {run['pypdf']} · {lib} · strateji {run['strategy']}")
     if old["strategy"] != new["strategy"]:
         print("UYARI: iki çıkarma farklı chunking stratejisiyle yapılmış; parça farkları bundan da gelebilir")
     print()

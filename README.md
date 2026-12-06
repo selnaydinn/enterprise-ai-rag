@@ -9,7 +9,7 @@ documents only**, together with the source file and page each answer is based on
 ## How it works
 
 ```
-Upload:  PDF ─► validation ─► PyPDFLoader (per page) ─► blank-line normalization
+Upload:  PDF ─► validation ─► pypdf (per page) ─► blank-line normalization
              ─► RecursiveCharacterTextSplitter (1200 / 300 chars) ─► e5 embeddings ─► ChromaDB
 
 Query:   question ─► "query: " prefix ─► similarity search (10 candidates) ─► score threshold (0.72)

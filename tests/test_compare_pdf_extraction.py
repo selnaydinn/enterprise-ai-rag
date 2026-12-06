@@ -15,7 +15,7 @@ def load_script():
 
 #Yalnızca karşılaştırma mantığı; PDF okunmaz (extract gerçek PDF ve kurulu pypdf ister, elle çalıştırılır)
 def run(pdfs):
-    return {"pypdf": "x", "langchain_community": "y", "strategy": "page", "pdfs": pdfs}
+    return {"pypdf": "x", "langchain_text_splitters": "y", "strategy": "page", "pdfs": pdfs}
 
 
 def pdf(pages, chunks=None, error=None):

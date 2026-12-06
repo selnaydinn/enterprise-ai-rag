@@ -45,9 +45,9 @@ class PdfNormalizationCountsTests(unittest.TestCase):
     def setUpClass(cls):
         if not PDF_PATH.is_file():
             raise unittest.SkipTest(f"{PDF_PATH} bulunamadı (uploaded_pdfs/ git'e dahil değil)")
-        from langchain_community.document_loaders import PyPDFLoader
-        cls.before = [p.page_content for p in PyPDFLoader(str(PDF_PATH)).load()]
-        normalize = import_ingestion().normalize_blank_lines
+        ingestion = import_ingestion()
+        cls.before = [p.page_content for p in ingestion.load_pdf_pages(str(PDF_PATH))]
+        normalize = ingestion.normalize_blank_lines
         cls.after = [normalize(t) for t in cls.before]
 
     def counts(self, texts):
@@ -85,11 +85,11 @@ class ProcessPdfAppliesNormalizationTests(unittest.TestCase):
             return []
 
         with mock.patch.object(ingestion, "get_db", return_value=fake_db), \
-             mock.patch.object(ingestion, "PyPDFLoader") as loader, \
+             mock.patch.object(ingestion, "load_pdf_pages") as loader, \
              mock.patch.object(chunking.RecursiveCharacterTextSplitter, "split_documents", side_effect=fake_split), \
              mock.patch.object(ingestion, "hash_pdf", return_value="deadbeef"), \
              mock.patch.object(ingestion.os.path, "exists", return_value=True):
-            loader.return_value.load.return_value = [page]
+            loader.return_value = [page]
             #process_pdf'in INFO logları test çıktısına karışmasın diye yakalıyoruz
             #Sahte splitter boş liste döndüğü için 0 parça kontrolü PdfUnreadableError fırlatıyor (DB'ye yazmadan önce)
             with self.assertLogs("EnterpriseAI", level="INFO"), \
@@ -113,11 +113,11 @@ class ProcessPdfAppliesNormalizationTests(unittest.TestCase):
         ingestion = import_ingestion()
         page = SimpleNamespace(page_content="MADDE 1", metadata={"page": 0})
         with mock.patch.object(ingestion, "get_db"), \
-             mock.patch.object(ingestion, "PyPDFLoader") as loader, \
+             mock.patch.object(ingestion, "load_pdf_pages") as loader, \
              mock.patch.object(ingestion, "hash_pdf", return_value="deadbeef"), \
              mock.patch.object(ingestion.os.path, "exists", return_value=True), \
              self.assertLogs("EnterpriseAI", level="INFO"):
-            loader.return_value.load.return_value = [page]
+            loader.return_value = [page]
             result = ingestion.process_pdf("klasor/rapor.pdf")
         self.assertEqual(set(result), {"filename", "total_pages", "total_chunks", "message"})
         self.assertEqual((result["filename"], result["total_pages"]), ("rapor.pdf", 1))
