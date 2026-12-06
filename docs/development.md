@@ -108,8 +108,11 @@ python scripts/load_test.py --pause 120 --limit 5                        # effec
 ## Dependency updates
 
 - **Dependabot** (`.github/dependabot.yml`) opens pull requests for new versions: npm and pip weekly, GitHub Actions
-  and the Docker base image monthly. Frontend minor/patch updates are grouped into one PR. Nothing is merged
-  automatically; each PR runs CI. Vulnerability alerts and security PRs are enabled separately in the GitHub repository
+  and the Docker base image monthly. Frontend minor/patch updates are grouped into one PR, and so are the
+  `langchain*` packages with `google-genai` and `httpx2` (they depend on each other's versions; one at a time they
+  broke CI). Major updates of `@types/node` and `typescript` and new Python versions of the Docker image are ignored;
+  they are done by hand. Nothing is merged automatically; each PR runs CI, and CI runs again on `main` after every
+  merge (merged together, PRs that were green on their own can still break). Vulnerability alerts and security PRs are enabled separately in the GitHub repository
   settings (Settings → Code security).
 - **Prometheus and Grafana images** (`docker-compose.yml`) are checked monthly by Dependabot's `docker-compose` entry.
   Prometheus stays on the LTS line: only patch updates are proposed; move to a new LTS by hand. CI does not run the

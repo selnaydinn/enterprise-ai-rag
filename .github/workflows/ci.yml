@@ -1,17 +1,20 @@
-# main'e açılan her PR'da backend testleri/lint ve frontend statik kontrolleri çalışır
-# (main korumalı, doğrudan push yapılmıyor; bu yüzden push tetikleyicisi yok)
+# main'e açılan her PR'da backend testleri/lint ve frontend kontrolleri çalışır
+# main'e push (yalnızca PR merge'leri; main korumalı) birleşik hâli de test eder: her PR kendi tabanında yeşil olsa da
+# art arda merge edilen PR'lar (ör. Dependabot) birlikte hiç denenmemiş olabiliyor
 name: CI
 
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
-# Aynı PR'a yeni commit gelince eski çalıştırma iptal edilir
+# Aynı PR'a yeni commit gelince eski çalıştırma iptal edilir; main'de her merge kendi grubunda (iptal edilmez)
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -43,7 +46,7 @@ jobs:
       - name: Unit testler
         run: python -m unittest discover tests -v
 
-  # Frontend için henüz test yok; tip kontrolü ve lint çalışır
+  # Frontend için henüz test yok; tip kontrolü, lint ve production derlemesi çalışır
   frontend-static-test:
     runs-on: ubuntu-latest
     defaults:
@@ -66,3 +69,8 @@ jobs:
 
       - name: ESLint
         run: npm run lint
+
+      # tsc ve lint'in yakalamadığı derleme hataları (Next.js sürüm güncellemeleri, ayar dosyası)
+      # NEXT_PUBLIC_API_URL verilmez: koddaki varsayılan (localhost) kullanılır; bu derleme yayına alınmaz
+      - name: Next.js build
+        run: npm run build
