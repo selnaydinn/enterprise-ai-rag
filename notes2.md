@@ -16,7 +16,8 @@ Güncel sıra (2026-12-06, kullanıcı kararı): Temizlik (Dependabot PR'ları, 
   - `langchain-community` kaldırıldı (bakım almıyor; yalnızca `PyPDFLoader` için vardı). Yerine `services/ingestion.py` `load_pdf_pages` (pypdf doğrudan); metin ve metadata 9/9 PDF'te PyPDFLoader ile aynı
   - Bulgu: Google SDK'sı 3.x istekleri `httpx2` ile yapıyor; `classify_llm_error` yalnızca `httpx` hatalarını tanıdığı için timeout'lar 500 olacak, circuit breaker açılmayacaktı. İkisi de tanınıyor, test eklendi; gerçek çağrıyla doğrulandı. `google-genai` ve `httpx2` artık `requirements.txt`'te sabit
   - Not: langchain-google-genai, gemini-2.5-flash için `temperature`'ı göndermiyor (model sabit örnekleme kullanıyor; uyarı logu). `LLM_TEMPERATURE` bu modelde etkisiz
-- ❌ `dependabot.yml`: langchain grubu, @types/node ve TypeScript major'larını yok sayma, Python imajında yalnızca patch. CI: `push: main` ve frontend `npm run build`
+- ✅ `dependabot.yml`: langchain grubu (`langchain*`, `google-genai`, `httpx2`), @types/node ve TypeScript major'ları yok sayılıyor, Python imajında yalnızca patch. CI: `push: main` (merge sonrası birleşik hâl) ve frontend `npm run build`
+- ✅ Grafana 13.3.2: yerelde monitoring profiliyle denendi (dashboard, Prometheus hedefi up)
 - ❌ Açık PR'lar: Grafana 13.3.2 (yerelde dene), ESLint 10 (CI'ya bak), TypeScript 7 ve Python 3.15 imajı (kapat), üç langchain PR'ı (bu güncelleme merge edilince kapat)
 
 **Faz 0b: Log temizliği**

@@ -10,6 +10,13 @@ updates:
     groups:
       frontend-minor-patch:
         update-types: ["minor", "patch"]
+    ignore:
+      #@types/node, kullanılan Node sürümüyle (CI'da 22) uyumlu kalmalı; Node yükseltilince elle değiştirilir
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      #TypeScript major'ları (ör. 7, yeni derleyici) Next.js ve typescript-eslint destekleyince elle yükseltilir
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
 
   #Backend: her paket ayrı PR; chromadb, sentence-transformers, langchain, pypdf güncellemelerinde eval yeniden çalıştırılmalı
   #(docs/development.md > Dependency updates)
@@ -17,6 +24,11 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      #Birbirinin sürümüne bağlılar (ör. langchain-huggingface 1.3.0 langchain-core >= 1.6.6 istiyor); tek tek gelince
+      #CI kırılıyordu (2026-12-06). google-genai ve httpx2, langchain-google-genai'nin sürüm aralığına bağlı
+      langchain:
+        patterns: ["langchain*", "google-genai", "httpx2"]
     ignore:
       #torch sürümü 3 yerde sabit (requirements.txt, Dockerfile, ci.yml); Dependabot yalnızca birini değiştirir, elle güncellenir
       - dependency-name: "torch"
@@ -30,6 +42,10 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
+    ignore:
+      #Python imajı 3.13'te kalır (CI ve yerel venv de 3.13); yeni Python sürümü torch wheel'i çıkınca elle yükseltilir
+      - dependency-name: "python"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   #Compose'taki monitoring imajları (Prometheus, Grafana); backend imajı build ile, burada yok
   #CI compose'u çalıştırmıyor: merge'den önce yerelde --profile monitoring up ile dashboard açılıyor mu bakılır
