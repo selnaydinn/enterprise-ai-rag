@@ -30,3 +30,5 @@ data/
 .DS_Store
 #Yük testi sonuçları (scripts/load_test.py)
 scripts/stress-results/
+#PDF metin çıkarma karşılaştırması (scripts/compare_pdf_extraction.py); PDF metinlerini içeriyor
+scripts/extraction-results/

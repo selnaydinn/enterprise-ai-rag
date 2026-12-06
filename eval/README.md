@@ -117,6 +117,33 @@ questions should be added before tightening them. Reranker scores are raw model 
 
 ## Current results
 
+### 80 answerable + 55 unanswerable questions (2026-12-06)
+
+`chroma_db_normalization` (1031 chunks, 9 PDFs), app flow (reranker, 10 candidates, `k=10`), exact ranking. The same
+measurement on a database rebuilt with pypdf 7.2.0 (`chroma_db_pypdf7`, 1029 chunks) is shown next to it:
+
+| Metric | pypdf 6.21.4 (app database) | pypdf 7.2.0 (rebuilt) |
+|---|---|---|
+| Evidence Hit@1 / Hit@3 / Hit@10 | 71 / 79 / 79 | 69 / 77 / 77 |
+| Evidence MRR | 0.933 | 0.908 |
+| Correct chunk reaches Gemini | 79/80 | 77/80 |
+| Near-domain unanswerable reaching Gemini | 10/44 | 10/44 |
+| Out-of-domain unanswerable reaching Gemini | 0/11 | 0/11 |
+| Lowest answerable reranker score (q16) | −1.78 | −1.78 |
+| Rerank time per question, mean / p95 | 2.29 / 3.03 s | 2.51 / 3.31 s |
+
+Missed with 6.21.4: q23 (never reaches Gemini). With 7.2.0 q21, q54 and q74 are lost and q78 is gained. pypdf 7.2.0
+removes 1,928 spaces (1,237 inside words, e.g. `Eğ itim` → `Eğitim`) and changes no other character
+(`scripts/compare_pdf_extraction.py`). The losses come from shifted chunk boundaries, not from the text: the shorter
+text moves the 1200-character windows, and e.g. q54's evidence sentence moves from the start of its chunk to the middle
+of a chunk that begins with another paragraph. The evidence still sits whole inside one chunk in both databases.
+The app database was therefore kept; it is rebuilt together with a chunking change (`notes2.md` Faz R).
+
+Result files: `evidence_2026-12-06_pypdf6_80q.json`, `negative_2026-12-06_pypdf6_80q55n.json`,
+`evidence_2026-12-06_pypdf7_80q.json`, `negative_2026-12-06_pypdf7_80q55n.json`, `chroma_db_pypdf7_build.json`.
+
+### Earlier results: 56 answerable questions
+
 `chroma_db_normalization` (638 chunks), 56 questions, `k=10`, measured on 2026-10-28 with HNSW and again on 2026-11-06
 with the exact ranking: every field of every question was identical (in those runs HNSW missed nothing).
 

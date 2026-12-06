@@ -1,0 +1,138 @@
+{
+  "created_at": "2026-12-06T15:39:51+00:00",
+  "target": "chroma_db_pypdf7",
+  "pdf_dir": "uploaded_pdfs",
+  "pdfs": [
+    {
+      "file": "AcilSaglikHizmetleri.pdf",
+      "pdf_hash": "b3b94a25",
+      "pages": 6,
+      "chunks": 47,
+      "articles": 0,
+      "method": "page"
+    },
+    {
+      "file": "egitim_mufettisligi_yonetmelik.pdf",
+      "pdf_hash": "7a2a4619",
+      "pages": 27,
+      "chunks": 118,
+      "articles": 0,
+      "method": "page"
+    },
+    {
+      "file": "isg.pdf",
+      "pdf_hash": "9285b013",
+      "pages": 13,
+      "chunks": 59,
+      "articles": 0,
+      "method": "page"
+    },
+    {
+      "file": "KanMerkezleriYonetmelik.pdf",
+      "pdf_hash": "f6958101",
+      "pages": 11,
+      "chunks": 73,
+      "articles": 0,
+      "method": "page"
+    },
+    {
+      "file": "meb_yonetmelik.pdf",
+      "pdf_hash": "e08eec72",
+      "pages": 113,
+      "chunks": 458,
+      "articles": 0,
+      "method": "page"
+    },
+    {
+      "file": "okul_servis_araclari_yonetmelik.pdf",
+      "pdf_hash": "7f802383",
+      "pages": 8,
+      "chunks": 40,
+      "articles": 0,
+      "method": "page"
+    },
+    {
+      "file": "OkulAileBirligiYonetmelik.pdf",
+      "pdf_hash": "c0b293bb",
+      "pages": 11,
+      "chunks": 48,
+      "articles": 0,
+      "method": "page"
+    },
+    {
+      "file": "OkulOncesiVeIlkogretimYonetmelikpdf.pdf",
+      "pdf_hash": "f389658a",
+      "pages": 34,
+      "chunks": 159,
+      "articles": 0,
+      "method": "page"
+    },
+    {
+      "file": "ProjeOkullariYonetmelikpdf.pdf",
+      "pdf_hash": "47da352d",
+      "pages": 7,
+      "chunks": 27,
+      "articles": 0,
+      "method": "page"
+    }
+  ],
+  "chunking": {
+    "strategy": "page",
+    "chunk_size": 1200,
+    "chunk_overlap": 300
+  },
+  "model": "intfloat/multilingual-e5-base",
+  "collection": "langchain",
+  "chunks": {
+    "count": 1029,
+    "by_file": {
+      "AcilSaglikHizmetleri.pdf": 47,
+      "egitim_mufettisligi_yonetmelik.pdf": 118,
+      "isg.pdf": 59,
+      "KanMerkezleriYonetmelik.pdf": 73,
+      "meb_yonetmelik.pdf": 458,
+      "okul_servis_araclari_yonetmelik.pdf": 40,
+      "OkulAileBirligiYonetmelik.pdf": 48,
+      "OkulOncesiVeIlkogretimYonetmelikpdf.pdf": 159,
+      "ProjeOkullariYonetmelikpdf.pdf": 27
+    },
+    "characters": {
+      "min": 25,
+      "median": 1123,
+      "mean": 979.7,
+      "max": 1199
+    },
+    "tokens": {
+      "median": 246,
+      "max": 339,
+      "limit": 512,
+      "over_limit": 0
+    }
+  },
+  "verification": {
+    "count": 1029,
+    "ids_match": true,
+    "documents_match": true,
+    "metadata_match": true,
+    "consistency_min_cosine": 1.0,
+    "searchable": 1029,
+    "configuration": {
+      "hnsw": {
+        "space": "l2",
+        "ef_construction": 100,
+        "ef_search": 100,
+        "max_neighbors": 16,
+        "resize_factor": 1.2,
+        "sync_threshold": 1000
+      },
+      "spann": null,
+      "embedding_function": null
+    },
+    "problems": []
+  },
+  "embedding_seconds": 904.5,
+  "chromadb_version": "1.5.9",
+  "sentence_transformers_version": "5.6.0",
+  "app_db_unchanged": true,
+  "total_seconds": 952.0
+}
