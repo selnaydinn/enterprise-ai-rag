@@ -182,7 +182,7 @@ Güncel sıra (2026-12-06, kullanıcı kararı): Temizlik (Dependabot PR'ları, 
 - ✅ Taban (2026-12-07, uygulama DB'si, 10 PDF, 1.042 parça): kanıt Gemini'ye **77/80**, MRR 0.908, yakın negatif **10/44**, kapsam dışı **0/11**, rerank 3.1 sn/soru (`eval/results/*_2026-12-07_base_10pdf.json`). Eski sonuçlar `eval/old-results/`
   - Kaçırılan 3 sorunun (q23, q54, q74) doğru parçası vektör aramasında 11., 12. ve 14. sırada: reranker'a giden 10 adayın hemen dışında. Plan: reranker'ı hızlandırıp kazanılan süreyle aday sayısını artırmak (R2 → R3)
 - Kural: her adım ayrı branch; eval (`evaluate_evidence.py --rerank-model ... --k 10` + `evaluate_negative.py`) `eval/results/`'a yazılır ve tabanla karşılaştırılır, özet `eval/README.md`'ye; kötüleşen değişiklik merge edilmez
-- ❌ R1: sentence-transformers 5.6 → 6.3 (açık Dependabot PR'ı). Ölçüt: eval tabanla aynı, rerank süresi kötüleşmiyor
+- ✅ R1: sentence-transformers 5.6 → 6.3 (2026-12-07). Embedding ve rerank skorları bit bit aynı; eval soru bazında tabanla birebir aynı (77/80, 10/44, 0/11), rerank 2.95 sn; 456 test geçti (`eval/results/*_2026-12-07_st6.json`)
 - ❌ R2: Reranker hızı. Seçenekler ayrı ayrı ölçülür: metin sınırı (ör. 256 token), ONNX / int8. Ölçüt: kalite aynı, 10 aday için ~3 sn → ~1 sn
 - ❌ R3: Aday sayısı 10 → 15/20 (R2'de kazanılan süreyle). Ölçüt: q23, q54, q74 geri gelir (hedef 80/80), yakın negatif 10/44'ü geçmez
 - ❌ R4: Hibrit arama (anahtar kelime + vektör); yalnızca R3 yetmezse

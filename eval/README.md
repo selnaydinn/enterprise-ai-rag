@@ -138,6 +138,10 @@ The only losses are q54 and q74 (`KanMerkezleriYonetmelik.pdf`, chunk boundaries
 The new PDF changed no answerable result and no negative outcome. Result files:
 `evidence_2026-12-07_base_10pdf.json`, `negative_2026-12-07_base_10pdf.json`.
 
+**sentence-transformers 5.6.0 → 6.3.0 (2026-12-07):** e5 embeddings and reranker scores are bit-identical (largest
+difference 0.0 on 20 questions × 3 passages), and every per-question result of both scripts matches the baseline
+(77/80, 10/44, 0/11; rerank mean 2.95 s). Result files: `evidence_2026-12-07_st6.json`, `negative_2026-12-07_st6.json`.
+
 ### 80 answerable + 55 unanswerable questions (2026-12-06)
 
 `chroma_db_normalization` (1031 chunks, 9 PDFs), app flow (reranker, 10 candidates, `k=10`), exact ranking. The same
