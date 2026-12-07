@@ -104,7 +104,7 @@ The e5 scores overlap widely, the reranker scores only slightly. The app therefo
 | Out-of-domain unanswerable | 0/11 | 0/11 |
 | Answerable | 56/56 | 56/56 |
 
-Result files: `negative_mminilm_c10_gate_39neg_exact.json` (app flow, current set, exact ranking, 2026-11-06; the
+Result files (`eval/old-results/`): `negative_mminilm_c10_gate_39neg_exact.json` (app flow, current set, exact ranking, 2026-11-06; the
 reference). `negative_mminilm_c10_gate_39neg.json` is the same run made earlier with HNSW: in that run HNSW missed a
 candidate for n08, n09 and n10. Only n10 matters: its best reranker score is −3.36, not −7.64, so the highest
 out-of-domain reranker score is −3.36 (not −3.49) and the reranker sweep at −5.0 to −3.5 lets one more out-of-domain
@@ -116,6 +116,27 @@ The margin is small (q16 at −1.78), and the thresholds were chosen on the ques
 questions should be added before tightening them. Reranker scores are raw model outputs; re-measure if the model changes.
 
 ## Current results
+
+Results up to 2026-12-06 are in `eval/old-results/`; new runs go to `eval/results/`.
+
+### Baseline: app database with 10 PDFs (2026-12-07)
+
+The app database (`chroma_db_normalization`, 1,042 chunks) as it is used now: `KanMerkezleriYonetmelik.pdf` was
+re-uploaded with pypdf 7.2.0 (2026-12-06) and `kilik_kiyafet_yonetmelik.pdf` was added (10 chunks). Same settings
+as before (e5 threshold 0.72, mMiniLM, 10 candidates, reranker threshold −2.0, exact ranking).
+
+| | Before the re-upload (pypdf6, 9 PDFs) | Baseline (10 PDFs) |
+|---|---|---|
+| Hit@1 / Hit@3 / Hit@10 | 71 / 79 / 79 | 69 / 77 / 77 |
+| MRR | 0.933 | 0.908 |
+| Evidence reaching Gemini | 79/80 | 77/80 |
+| Near-domain negatives reaching Gemini | 10/44 | 10/44 |
+| Out-of-domain reaching Gemini | 0/11 | 0/11 |
+| Rerank time per question (CPU, mean) | 2.3 s | 3.1 s (machine load varies between runs) |
+
+The only losses are q54 and q74 (`KanMerkezleriYonetmelik.pdf`, chunk boundaries after the re-upload; see below).
+The new PDF changed no answerable result and no negative outcome. Result files:
+`evidence_2026-12-07_base_10pdf.json`, `negative_2026-12-07_base_10pdf.json`.
 
 ### 80 answerable + 55 unanswerable questions (2026-12-06)
 
@@ -137,9 +158,10 @@ removes 1,928 spaces (1,237 inside words, e.g. `Eğ itim` → `Eğitim`) and cha
 (`scripts/compare_pdf_extraction.py`). The losses come from shifted chunk boundaries, not from the text: the shorter
 text moves the 1200-character windows, and e.g. q54's evidence sentence moves from the start of its chunk to the middle
 of a chunk that begins with another paragraph. The evidence still sits whole inside one chunk in both databases.
-The app database was therefore kept; it is rebuilt together with a chunking change (`notes2.md` Faz R).
+The app database was therefore kept. Chunking by article (`madde`) is not retried: it lost to `page` in
+experiment A (`experiment_A_results/`).
 
-Result files: `evidence_2026-12-06_pypdf6_80q.json`, `negative_2026-12-06_pypdf6_80q55n.json`,
+Result files (`eval/old-results/`): `evidence_2026-12-06_pypdf6_80q.json`, `negative_2026-12-06_pypdf6_80q55n.json`,
 `evidence_2026-12-06_pypdf7_80q.json`, `negative_2026-12-06_pypdf7_80q55n.json`, `chroma_db_pypdf7_build.json`.
 
 ### Earlier results: 56 answerable questions
@@ -160,7 +182,7 @@ with the exact ranking: every field of every question was identical (in those ru
 Per file (evidence Hit@1, vector search → reranker): Acil 8/10 → 10/10, İSG 7/10 → 10/10, Kan 8/11 → 10/11,
 MEB 16/25 → 21/25. The MEB row matches the earlier 25-question results.
 
-Result files: `evidence_baseline_56q_k10.json` (vector search), `rerank_mminilm_c10_k10_prodflow.json` (app flow),
+Result files (`eval/old-results/`): `evidence_baseline_56q_k10.json` (vector search), `rerank_mminilm_c10_k10_prodflow.json` (app flow),
 `rerank_mminilm_c10_k10.json` and `rerank_mminilm_c15_k10.json` (10 vs. 15 candidates). With 15 candidates q23 also
 reaches Gemini (56/56) but reranking takes about 3.7 s. `BAAI/bge-reranker-v2-m3` was tried and dropped as too slow
 on CPU.

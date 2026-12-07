@@ -7,7 +7,7 @@
 
 Ayrıntılar (dosyalar, riskler, ek RAM) "Yol haritası" tablosunda; gerekçeler §1–17'de.
 Önerilen sıra: 0b → 1 → 2 → L → 3 → 4 → 5 → (6, 7, 8...). B ve B2 yayına alma kararıyla öne çekilir; R ve S bağımsızdır.
-Güncel sıra (2026-12-06, kullanıcı kararı): Temizlik (Dependabot PR'ları, eski branch'ler) → Faz R → Faz S → production'a geçiş (3, kararlar, 10, B, B2). Faz Q, R ile birlikte başlar (eval kuralı R'nin ön koşulu).
+Güncel sıra (2026-12-06, kullanıcı kararı): Temizlik (Dependabot PR'ları, eski branch'ler) → Faz R → Faz S → production'a geçiş (3, kararlar, 10, B, B2). Faz Q 2026-12-07'de Faz R'ye taşındı (eval kuralı ve 👍/👎 geri bildirim maddeleri).
 
 **Temizlik: bağımlılıklar (2026-12-06)**
 - ✅ Dependabot PR'ları: küçük güncellemeler merge edildi (Actions v7, python-dotenv, frontend minor/patch, Next 16.5); birleşik hâl yerelde, Docker'da ve smoke testte denendi
@@ -18,7 +18,7 @@ Güncel sıra (2026-12-06, kullanıcı kararı): Temizlik (Dependabot PR'ları, 
   - Not: langchain-google-genai, gemini-2.5-flash için `temperature`'ı göndermiyor (model sabit örnekleme kullanıyor; uyarı logu). `LLM_TEMPERATURE` bu modelde etkisiz
 - ✅ `dependabot.yml`: langchain grubu (`langchain*`, `google-genai`, `httpx2`), @types/node ve TypeScript major'ları yok sayılıyor, Python imajında yalnızca patch. CI: `push: main` (merge sonrası birleşik hâl) ve frontend `npm run build`
 - ✅ Grafana 13.3.2: yerelde monitoring profiliyle denendi (dashboard, Prometheus hedefi up)
-- ❌ Açık PR'lar: Grafana 13.3.2 (yerelde dene), ESLint 10 (CI'ya bak), TypeScript 7 ve Python 3.15 imajı (kapat), üç langchain PR'ı (bu güncelleme merge edilince kapat)
+- ✅ Açık PR'lar: Grafana 13.3.2 (yerelde dene), ESLint 10 (CI'ya bak), TypeScript 7 ve Python 3.15 imajı (kapat), üç langchain PR'ı (bu güncelleme merge edilince kapat)
 
 **Faz 0b: Log temizliği**
 - ✅ Upload logunda tam yol yerine yalnızca dosya adı (`main.py`, test: `test_upload_logs_name_not_full_path`)
@@ -178,19 +178,18 @@ Güncel sıra (2026-12-06, kullanıcı kararı): Temizlik (Dependabot PR'ları, 
 - ❌ Yedekleme
 
 **Faz R: Retrieval kalitesi (notes.md #13)**
-- ✅ pypdf 6.21.4 → 7.2.0 deneyi (2026-12-06). Ayrıntılar `eval/README.md` "Current results"
-  - Metin: 7.2.0 1.928 boşluk siliyor (1.237'si kelime içinde: `Eğ itim` → `Eğitim`), başka hiçbir karakter değişmiyor (`scripts/compare_pdf_extraction.py`)
-  - Güncel taban (80 + 55 soru, bugünkü DB): kanıt Gemini'ye 79/80, MRR 0.933, yakın negatif 10/44, kapsam dışı 0/11
-  - 7.2.0 ile yeniden kurulan DB (`chroma_db_pypdf7`): 77/80, MRR 0.908; negatifler ve eşik payı aynı. Kayıp q21, q54, q74; kazanç q78
-  - Sebep metin değil parça sınırları: kısalan metin 1200 karakterlik pencereleri kaydırıyor (q54'ün kanıt cümlesi parçanın başından ortasına düştü)
-  - Karar: pypdf 7.2.0'a geçildi (12 güvenlik düzeltmesi, PDF yükleme yolu); production DB (`chroma_db_normalization`) değişmedi. Yalnızca yeni yüklenen PDF'ler 7.2.0 metniyle parçalanıyor. DB, parçalama değişikliğiyle birlikte yeniden kurulacak
-  - ⚠️ DB şu an karışık: smoke testte `KanMerkezleriYonetmelik.pdf` silinip yeniden yüklendi (72 → 73 parça, 7.2.0 metni). Eval'de bu PDF'te q54 ve q74 kaybedilmişti; Faz R'deki yeniden kuruluma kadar bilerek böyle bırakıldı (kullanıcı kararı, 2026-12-06)
-- ❌ Parça sınırı hassasiyeti: sabit 1200/300 karakterlik bölme, metindeki küçük değişikliklerde kanıtın parça içindeki yerini kaydırıp ±2–3 soruluk oynamaya yol açıyor. Madde bazlı bölme (`chunking_strategy=madde`, `eval/experiment_A_results/`) 7.2.0 metniyle yeniden ölçülecek; DB bundan sonra yeniden kurulur
-- ❌ q23 (vektör araması doğru parçayı kaçırıyor)
-- ❌ Hibrit arama denemesi (anahtar kelime + vektör)
-- ❌ Deneme C (Gemini kotası uygunken)
-- ❌ Reranker hızı: native'de bile sürenin çoğu reranker (10 aday için 2.27 sn, Docker'da 4–7 sn; §17). Seçenekler: aday sayısı 10 → 5, parçanın ilk 256 token'ı, ONNX/int8 sıkıştırma, daha küçük model. Her biri golden + negatif setle ölçülmeden değişmez (mMiniLM + 10 aday eval ile seçilmişti)
-- ❌ Soruda adı geçen dokümana öncelik: arama her zaman bütün PDF'lerde yapılıyor. Genel ifadeli sorularda (ör. 2026-11-16: "Okul aile birliği yönetmeliğinin uygulanması sırasında çıkabilecek problemlerin çözümü ve takibi nasıl yapılır?") 3 kaynak 3 farklı yönetmelikten geldi; çoğu yönetmelikte neredeyse aynı kalıp madde var ("uygulamada çıkabilecek sorunları çözmeye ... yetkilidir"). Fikir: soruda bir dokümanın adı geçiyorsa (dosya adı / başlık eşleşmesi) o dokümanın parçalarına öncelik vermek veya filtrelemek; isteğe bağlı olarak frontend'de doküman seçimi. Golden + negatif setle ölçülmeden açılmaz (yanlış eşleşme doğru cevabı dışarıda bırakabilir)
+- ✅ pypdf 6.21.4 → 7.2.0 (2026-12-06): metin yalnızca boşluk kaybediyor; 7.2.0 ile kurulan DB parça sınırları kaydığı için 79 → 77/80. Paket yükseltildi, DB korundu. Madde bazlı bölme yeniden denenmeyecek (Deneme A'da page'i geçmemişti). Ayrıntılar `eval/README.md`
+- ✅ Taban (2026-12-07, uygulama DB'si, 10 PDF, 1.042 parça): kanıt Gemini'ye **77/80**, MRR 0.908, yakın negatif **10/44**, kapsam dışı **0/11**, rerank 3.1 sn/soru (`eval/results/*_2026-12-07_base_10pdf.json`). Eski sonuçlar `eval/old-results/`
+  - Kaçırılan 3 sorunun (q23, q54, q74) doğru parçası vektör aramasında 11., 12. ve 14. sırada: reranker'a giden 10 adayın hemen dışında. Plan: reranker'ı hızlandırıp kazanılan süreyle aday sayısını artırmak (R2 → R3)
+- Kural: her adım ayrı branch; eval (`evaluate_evidence.py --rerank-model ... --k 10` + `evaluate_negative.py`) `eval/results/`'a yazılır ve tabanla karşılaştırılır, özet `eval/README.md`'ye; kötüleşen değişiklik merge edilmez
+- ❌ R1: sentence-transformers 5.6 → 6.3 (açık Dependabot PR'ı). Ölçüt: eval tabanla aynı, rerank süresi kötüleşmiyor
+- ❌ R2: Reranker hızı. Seçenekler ayrı ayrı ölçülür: metin sınırı (ör. 256 token), ONNX / int8. Ölçüt: kalite aynı, 10 aday için ~3 sn → ~1 sn
+- ❌ R3: Aday sayısı 10 → 15/20 (R2'de kazanılan süreyle). Ölçüt: q23, q54, q74 geri gelir (hedef 80/80), yakın negatif 10/44'ü geçmez
+- ❌ R4: Hibrit arama (anahtar kelime + vektör); yalnızca R3 yetmezse
+- ❌ R5 (isteğe bağlı): Soruda adı geçen dokümana öncelik. Genel ifadeli sorularda kaynaklar farklı yönetmeliklerdeki benzer kalıp maddelerden gelebiliyor (2026-11-16 örneği); doküman adı eşleşirse öncelik/filtre. Yanlış eşleşme doğru cevabı dışarıda bırakabilir, eval ile
+- ❌ R6: Deneme C, Gemini cevap kalitesi (ayarlar oturduktan sonra, kota uygunken)
+- ❌ R7: 👍/👎 geri bildirim: frontend'de her cevaba 👍/👎; backend endpoint + `rag_feedback_total{vote}` metriği (Grafana paneli). Soru, cevap ya da kullanıcı metrik etiketi olmaz; gerekirse yalnızca request ID loglanır. Retrieval'dan bağımsız, istenen zaman
+- ➖ Eval regresyon kuralı yazılmayacak (2026-12-07, kullanıcı kararı); yukarıdaki kural notlarda yeterli
 
 **Faz S: Streaming (notes.md #43)**
 - ❌ Cevabın parça parça gelmesi (ayrı endpoint, mevcut `/query` bozulmadan)
@@ -199,10 +198,6 @@ Güncel sıra (2026-12-06, kullanıcı kararı): Temizlik (Dependabot PR'ları, 
 - ❌ Chroma server mode + ayrı ingestion worker (DB kopyasında)
 - ❌ Birden fazla uygulama kopyasına geçerken: açılıştaki yarım yükleme temizliği (`check_documents`) devam eden yüklemeyi yarım sanıp siler. Yükleme durum kaydı + kalp atışı (yalnızca uzun süredir sinyal gelmeyenler temizlenir) veya temizliği tek ingestion işçisine vermek. Kullanıcıya özel dokümanlarda silme hash'e göre olduğu için kullanıcı bilgisi de gerekir; frontend'de yükleme durumu (yükleniyor / başarısız)
 - ⚠️ Ön koşul: chromadb'nin sunucu modu açıkları (pre-auth code injection, code injection, RBAC/tenant yetki açıkları; GitHub Dependabot uyarıları 2026-11-12'de "embedded kullanılıyor" gerekçesiyle dismiss edildi) düzeltilmiş bir sürüm çıkmadan bu faz yapılmaz. Sunucu modunda bu açıklar doğrudan geçerli olur
-
-**Faz Q: Kalite güvencesi (2026-12-06'da eklendi)**
-- ❌ Eval regresyon kuralı: CI eval çalıştırmıyor (modeller ağır). Retrieval'a dokunan her PR'da (`services/query.py`, `services/chunking.py`, `services/ingestion.py`, eşikler, reranker ayarları) `eval/evaluate_evidence.py` + `eval/evaluate_negative.py` sonuçları `eval/results/` ile karşılaştırılıp PR açıklamasına eklenir. Önce yazılı kural (`docs/development.md`); gerekirse sonra elle tetiklenen ayrı bir CI işi
-- ❌ Cevap kalitesi geri bildirimi: frontend'de her cevaba 👍/👎; backend'de bir endpoint ve `rag_feedback_total{vote}` metriği (Grafana'ya panel). Production'da kaliteyi ölçebileceğimiz tek gerçek sinyal. Soru metni, cevap ya da kullanıcı metrik etiketi olmaz; 👎 alan cevapların incelenmesi gerekirse yalnızca request ID loglanır
 
 **Verilecek kararlar**
 - ❌ Sentry için SaaS ücretsiz plan mı? (Self-hosted ~4 GB+ RAM istiyor, önerilmez)
@@ -504,7 +499,7 @@ Etiketler: 🔴 Production için gerekli · 🟡 Faydalı iyileştirme · ⚪ İ
 | 8 | Frontend: `X-Request-ID` gönderme ve hata mesajında gösterme, fetch timeout (AbortController), `error.tsx`, beklenen hatalarda `console.error` yerine `warn`, cevap `console.log`'unun kaldırılması; backend: PDF cevabında `Cache-Control: private, no-cache` | 🟡 (PDF önbelleği Faz B'den önce 🔴) | `rag-frontend/services/api.ts`, `components/Workspace.tsx`, `app/error.tsx`, `main.py`, test | PDF açılışlarının yavaşlaması (tarayıcı `304` yerine her seferinde tam indirirse; Network sekmesinde kontrol) | 0 |
 | 9 | Sentry (frontend, `@sentry/nextjs`) | ⚪ | `rag-frontend/` config dosyaları | Build ağırlaşır | 0 (backend) |
 | 10 | Frontend container'ı (standalone) compose'a; bulutta frontend de sunucuda olacaksa Faz B2'ye taşınır | 🟡 (bulut) / ⚪ | yeni `rag-frontend/Dockerfile`, compose | Build-time env | ~150 MB |
-| R | Retrieval kalitesi (notes.md #13): q23, hibrit arama denemesi, Deneme C (Gemini kotası uygunken), reranker hızı (aday sayısı, token sınırı, ONNX/int8) | 🟡 | `services/query.py`, `eval/`, yeni deneme klasörü | Eval sonuçları golden + negatif setle ölçülmeden production'a girmez; mevcut DB'ye dokunulmaz (deneme kopyada) | hibrit aramaya göre |
+| R | Retrieval kalitesi (notes.md #13): R1 sentence-transformers 6.3, R2 reranker hızı, R3 aday sayısı (q23, q54, q74), R4 hibrit arama (gerekirse), R5–R7 | 🟡 | `services/query.py`, `eval/`, yeni deneme klasörü | Eval sonuçları golden + negatif setle ölçülmeden production'a girmez; mevcut DB'ye dokunulmaz (deneme kopyada) | hibrit aramaya göre |
 | S | Streaming cevap (notes.md #43) | 🟡 | `main.py`, `services/query.py`, `rag-frontend/services/api.ts`, `ChatArea.tsx`, test | Token sayımı ve hata yönetiminin stream içinde yapılması; mevcut `/query` API'si bozulmamalı (ayrı endpoint) | 0 |
 | 11 | Chroma server mode + ayrı ingestion worker (öğrenme denemesi, DB **kopyasında**) | ⚪ | çok sayıda | Yüksek: RAM, tutarlılık, yeniden mimari; chromadb sunucu modu açıkları (düzeltilmiş sürüm çıkmadan yapılmaz) | +1.3–2 GB |
 
