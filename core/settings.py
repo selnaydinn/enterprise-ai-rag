@@ -79,12 +79,12 @@ class Settings(BaseSettings):
     retrieval_k: int = 3
     score_threshold: float = 0.72
     #Reranker (cross-encoder): e5'in ilk rerank_candidate_k adayından barajı geçenler yeniden sıralanır, ilk retrieval_k Gemini'ye gider
-    #Kapalıyken e5 sırası kullanılır ve yalnızca retrieval_k aday çekilir (eval: eval/results/rerank_mminilm_c10_k10.json)
+    #Kapalıyken e5 sırası kullanılır ve yalnızca retrieval_k aday çekilir (eval: eval/old-results/rerank_mminilm_c10_k10.json)
     reranker_enabled: bool = True
     reranker_model: str = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
     rerank_candidate_k: int = 10
     #Soru düzeyinde baraj: barajı geçen parçaların en iyi reranker skoru bunun altındaysa Gemini çağrılmaz
-    #Ham logit, modele özgü; model değişirse yeniden ölçülmeli (eval/evaluate_negative.py, eval/results/negative_mminilm_c10.json)
+    #Ham logit, modele özgü; model değişirse yeniden ölçülmeli (eval/evaluate_negative.py, eval/old-results/negative_mminilm_c10.json)
     rerank_score_threshold: float = -2.0
     #Gemini'nin düşünme (thinking) bütçesi, token: None gönderilmez (model varsayılanı, dinamik), -1 dinamik, 0 kapalı,
     #N üst sınır. Süreyi ve token kullanımını azaltır ama cevap kalitesini etkileyebilir; değişirse uçtan uca ölçülmeli
