@@ -15,7 +15,7 @@ httpx2==2.18.0
 #yalnızca requirements-dev.txt'te sabitken Docker imajında sürümü başka paketler belirliyordu
 httpx==0.29.0
 chromadb==1.5.9
-sentence-transformers==5.6.0
+sentence-transformers==6.3.0
 pypdf==7.2.0
 torch==2.12.1
 prometheus-client==0.26.0
