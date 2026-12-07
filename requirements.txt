@@ -11,6 +11,9 @@ langchain-google-genai==4.5.4
 google-genai==3.7.0
 #services/query.py doğrudan import ediyor (google-genai 3.x hataları bu paketten geliyor)
 httpx2==2.18.0
+#services/query.py ve services/fake_llm.py doğrudan import ediyor (hata sınıflandırması, sahte LLM hataları);
+#yalnızca requirements-dev.txt'te sabitken Docker imajında sürümü başka paketler belirliyordu
+httpx==0.29.0
 chromadb==1.5.9
 sentence-transformers==5.6.0
 pypdf==7.2.0
