@@ -142,6 +142,28 @@ The new PDF changed no answerable result and no negative outcome. Result files:
 difference 0.0 on 20 questions × 3 passages), and every per-question result of both scripts matches the baseline
 (77/80, 10/44, 0/11; rerank mean 2.95 s). Result files: `evidence_2026-12-07_st6.json`, `negative_2026-12-07_st6.json`.
 
+### Reranker speed (R2, `scripts/bench_reranker.py`)
+
+The e5 candidates of all 135 questions are collected once (`rerank_candidates_2026-12-07.json`); each option is timed
+on the same input, one question at a time, on **1 thread** (Docker runs the app with `OMP_NUM_THREADS=1`), and its
+scores and outcome are compared with the baseline (median of 3 timings per question; Windows, outside Docker).
+
+| | PyTorch (baseline) | ONNX fp32 | ONNX int8 |
+|---|---|---|---|
+| Time per question (1 thread) | 4.38 s mean (p95 5.4 s) | about 8 % slower | about 9 % faster |
+| Score difference (mean / max) | — | 0.000002 / 0.000013 | 0.95 / 5.0 |
+| Evidence reaching Gemini | 77/80 | 77/80 | 77/80 |
+| Near-domain negatives reaching Gemini | 10/44 | 10/44 | 7/44 |
+| Out-of-domain reaching Gemini | 0/11 | 0/11 | 0/11 |
+| Questions whose 3 chunks for Gemini change | — | 0 | 31/80 answerable |
+
+With 4 threads the baseline takes 2.64 s. Question+chunk pairs are 267 tokens (median), at most 349, so a 384-token
+limit changes nothing; a 256-token limit cuts 66 % of the pairs and the evidence of q32 and q42. The ONNX models are
+exported with `torch.onnx.export` and run with onnxruntime (`scripts/onnx_reranker.py`), because `optimum-onnx`
+requires transformers < 4.58. fp32 ONNX is not used. int8 keeps the outcome (same at thresholds −2.0 to −1.75) but
+moves the scores a lot; for 0.4 s per question it is postponed. Result files: `rerank_bench_baseline.json`,
+`rerank_bench_onnx_fp32.json`, `rerank_bench_onnx_int8.json`.
+
 ### 80 answerable + 55 unanswerable questions (2026-12-06)
 
 `chroma_db_normalization` (1031 chunks, 9 PDFs), app flow (reranker, 10 candidates, `k=10`), exact ranking. The same
