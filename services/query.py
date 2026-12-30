@@ -163,8 +163,14 @@ def has_any_chunk():
 # RERANKING
 #Soru-parça çiftlerinin cross-encoder skorları; eval/evaluate_evidence.py de aynı fonksiyonu kullanıyor
 #'query:' ön eki e5'e özgü; reranker'a soru ön eksiz veriliyor
+#batch_size=1: parçalar tek tek işlenir. Gruplayınca hepsi en uzun parçaya kadar dolguyla hesaplanıyordu (~%17 boşa iş);
+#tek çekirdekte (OMP_NUM_THREADS=1) gruplamanın kazancı yok. Skorlar aynı, soru başına ~%9 hızlı (notes2.md Faz R, R2)
+RERANK_BATCH_SIZE = 1
+
+
 def rerank_scores(reranker, user_query, texts):
-    return [float(s) for s in reranker.predict([(user_query, t) for t in texts], show_progress_bar=False)]
+    pairs = [(user_query, t) for t in texts]
+    return [float(s) for s in reranker.predict(pairs, batch_size=RERANK_BATCH_SIZE, show_progress_bar=False)]
 
 #Barajı geçen parçaları cross-encoder ile yeniden sıralayıp ilk retrieval_k parçayı döner; kapalıysa e5 sırası kalır
 #En iyi reranker skoru rerank_score_threshold'un altındaysa soru dokümanlarda cevaplanamıyor sayılır ve boş liste döner

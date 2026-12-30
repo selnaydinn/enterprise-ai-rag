@@ -10,7 +10,8 @@
 #     bölünür. 1 = Docker/production, OMP_NUM_THREADS=1) ve skorları kaydeder. --reference ile önceki bir ölçümle karşılaştırır
 #       python scripts/bench_reranker.py bench --candidates eval/results/rerank_candidates_2026-12-07.json \
 #           --threads 1 4 --out eval/results/rerank_bench_baseline.json
-#       python scripts/bench_reranker.py bench --candidates ... --backend onnx --onnx-file model_int8.onnx --threads 1 #           --reference eval/results/rerank_bench_baseline.json --out eval/results/rerank_bench_onnx_int8.json
+#       python scripts/bench_reranker.py bench --candidates ... --backend onnx --onnx-file model_int8.onnx --threads 1 \
+#           --reference eval/results/rerank_bench_baseline.json --out eval/results/rerank_bench_onnx_int8.json
 #       python scripts/bench_reranker.py bench --candidates ... --max-length 256 \
 #           --reference eval/results/rerank_bench_baseline.json --out eval/results/rerank_bench_len256.json
 #
@@ -41,7 +42,7 @@ import common  # noqa: E402
 from evaluate_evidence import (CachedQueryEmbeddings, is_evidence, load_evidence,  # noqa: E402
                                production_llm_chunks, squash)
 from evaluate_negative import load_negative  # noqa: E402
-from services.query import rerank_scores  # noqa: E402
+from services.query import RERANK_BATCH_SIZE, rerank_scores  # noqa: E402
 
 GOLDEN_PATH = PROJECT_ROOT / "eval" / "golden_set.jsonl"
 NEGATIVE_PATH = PROJECT_ROOT / "eval" / "negative_set.jsonl"
@@ -70,6 +71,9 @@ def parse_args():
     bench.add_argument("--backend", choices=["torch", "onnx"], default="torch")
     bench.add_argument("--onnx-dir", default="models/reranker-onnx", help="Folder of the exported ONNX model")
     bench.add_argument("--onnx-file", default="model.onnx", help="model.onnx (fp32) or model_int8.onnx")
+    #Bir sorunun parçaları kaçarlı gruplar halinde işlenir; varsayılan uygulamanınki (services/query.py RERANK_BATCH_SIZE, 1).
+    #32: eski davranış (10 parça tek grup, en uzununa kadar dolgu; notes2.md R2)
+    bench.add_argument("--batch-size", type=int, help="Pairs per forward pass (default: the app's, services/query.py)")
     bench.add_argument("--threads", type=int, nargs="+", default=[1, 4], help="Torch threads for one question")
     bench.add_argument("--repeats", type=int, default=3, help="Timings per question (the median is used)")
     bench.add_argument("--reference", help="Earlier bench result to compare scores and outcomes with")
@@ -246,6 +250,19 @@ def compare(scores: dict, result_rows: dict, reference: dict) -> dict:
             "top3_changed": top3_changed, "outcome_changed": outcome_changed}
 
 
+#--batch-size için: services/query.py rerank_scores'un verdiği batch_size'ı (uygulamanın değeri) ezer
+class FixedBatchSize:
+
+    def __init__(self, inner, batch_size: int):
+        self.inner, self.batch_size = inner, batch_size
+
+    def predict(self, pairs, **kwargs):
+        return self.inner.predict(pairs, **(kwargs | {"batch_size": self.batch_size}))
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+
 def time_questions(reranker, inputs: dict, repeats: int) -> tuple:
     seconds, scores = {}, {}
     for qid, (question, texts, ids) in inputs.items():
@@ -279,6 +296,8 @@ def cmd_bench(args):
     else:
         kwargs = {"device": "cpu"} | ({"max_length": args.max_length} if args.max_length else {})
         reranker = sentence_transformers.CrossEncoder(args.model, **kwargs)
+    if args.batch_size:
+        reranker = FixedBatchSize(reranker, args.batch_size)
     inputs = {}
     for q in questions:
         chunks = reranker_input(q, args.candidate_k)
@@ -311,6 +330,7 @@ def cmd_bench(args):
             "candidates_file": Path(args.candidates).name, "chunk_count": data["meta"]["chunk_count"],
             "model": args.model, "max_length": reranker.max_seq_length, "candidate_k": args.candidate_k,
             "backend": args.backend, "onnx_file": args.onnx_file if args.backend == "onnx" else None,
+            "batch_size": args.batch_size or RERANK_BATCH_SIZE,
             "threads": args.threads, "repeats": args.repeats, "questions_reranked": len(inputs),
             "score_threshold": common.SCORE_THRESHOLD, "rerank_score_threshold": common.RERANK_SCORE_THRESHOLD,
             "max_score_difference_between_threads": round(thread_diff, 6),
@@ -332,6 +352,7 @@ def cmd_bench(args):
 def print_report(report: dict):
     meta, tokens, s = report["meta"], report["tokens"], report["outcomes"]["summary"]
     backend = meta["backend"] + (f", {meta['onnx_file']}" if meta["onnx_file"] else "")
+    backend += f", batch_size {meta['batch_size']}" if meta.get("batch_size") else ""
     print(f"\nModel {meta['model']} ({backend}) | max_length {meta['max_length']} | aday {meta['candidate_k']} | {meta['questions_reranked']} soru")
     for threads, t in report["timing_seconds"].items():
         print(f"  {threads} çekirdek: soru başına ort {t['mean']} sn · ortanca {t['median']} · p95 {t['p95']} · max {t['max']}")
