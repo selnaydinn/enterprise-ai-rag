@@ -8,6 +8,18 @@ services:
   rag-backend:
     build: .
     container_name: meb_rag_backend
+    #Çökerse veya sunucu yeniden başlarsa container kendiliğinden açılır; yalnızca elle durdurulduysa (stop/down) kapalı kalır
+    #Geliştirmede docker-compose.override.yml bunu "no" yapıyor: bilgisayar açılınca container'lar kendiliğinden kalkmasın
+    #(kullanıcı kararı, 2026-11-13). Sunucuya yalnızca bu dosya gittiği için orada unless-stopped geçerli
+    restart: unless-stopped
+    #Docker container'ın çıktısını (logları) diskte bir dosyada tutuyor; varsayılan olarak sınırsız büyür ve her soru
+    #loglandığı için disk zamanla dolar. 10 MB dolunca yeni dosyaya geçilir, en fazla 5 dosya (50 MB) tutulur, en eskisi silinir
+    #Geçerli olması için container yeniden oluşturulmalı (docker compose up -d --force-recreate)
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     ports:
       #Next.js frontend uygulamasının bağlanacağı API portu
       #127.0.0.1: yalnızca bu bilgisayardan erişilir; aynı ağdaki diğer cihazlar bağlanamaz (Docker Windows Firewall'u atlayabilir)
@@ -77,6 +89,13 @@ services:
     image: prom/prometheus:v3.13.5
     container_name: meb_prometheus
     profiles: ["monitoring"]
+    #restart ve logging: backend'deki açıklama (geliştirmede override "no" yapıyor)
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -104,6 +123,13 @@ services:
     image: grafana/grafana:13.3.2
     container_name: meb_grafana
     profiles: ["monitoring"]
+    #restart ve logging: backend'deki açıklama (geliştirmede override "no" yapıyor)
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     ports:
       #3000 frontend'de; 127.0.0.1: yalnızca bu bilgisayardan. Bulutta dışarıdan erişim Faz B'de (Caddy veya SSH tüneli)
       - "127.0.0.1:3001:3000"
