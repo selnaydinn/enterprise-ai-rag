@@ -111,14 +111,14 @@ class PrepareChunksTests(unittest.TestCase):
             result = self.ask(AIMessage(content="Cevap", usage_metadata=USAGE), chunks)
         self.assertEqual(self.texts(result), ["B", "D", "A"])
         #Soru reranker'a e5'in "query:" ön eki olmadan gider
-        self.reranker.predict.assert_called_once_with([(QUESTION, t) for t in "ABCD"], show_progress_bar=False)
+        self.reranker.predict.assert_called_once_with([(QUESTION, t) for t in "ABCD"], batch_size=1, show_progress_bar=False)
 
     def test_threshold_is_applied_before_reranker(self):
         #Barajın altındaki parça reranker skoru ne olursa olsun Gemini'ye gitmemeli
         chunks = [chunk(0.80, "A"), chunk(0.50, "B"), chunk(0.75, "C")]
         self.reranker.predict.side_effect = lambda pairs, **_: [1.0, 2.0]
         result = self.ask(AIMessage(content="Cevap", usage_metadata=USAGE), chunks)
-        self.reranker.predict.assert_called_once_with([(QUESTION, "A"), (QUESTION, "C")], show_progress_bar=False)
+        self.reranker.predict.assert_called_once_with([(QUESTION, "A"), (QUESTION, "C")], batch_size=1, show_progress_bar=False)
         self.assertEqual(self.texts(result), ["C", "A"])
 
     def test_equal_reranker_scores_keep_vector_order(self):
@@ -259,7 +259,7 @@ class PrepareChunksTests(unittest.TestCase):
             self.query.warm_up()
         search.assert_called_once_with(self.query.WARM_UP_QUESTION)
         #Reranker baraj uygulanmadan, aramanın döndürdüğü gerçek parçalarla çalışır
-        self.reranker.predict.assert_called_once_with([(self.query.WARM_UP_QUESTION, "A"), (self.query.WARM_UP_QUESTION, "B")], show_progress_bar=False)
+        self.reranker.predict.assert_called_once_with([(self.query.WARM_UP_QUESTION, "A"), (self.query.WARM_UP_QUESTION, "B")], batch_size=1, show_progress_bar=False)
         get_qa_chain.assert_not_called()
         self.assertTrue(any("Isınma tamamlandı" in line for line in logs.output))
 

@@ -32,3 +32,6 @@ data/
 scripts/stress-results/
 #PDF metin çıkarma karşılaştırması (scripts/compare_pdf_extraction.py); PDF metinlerini içeriyor
 scripts/extraction-results/
+
+#ONNX deneme modelleri (scripts/onnx_reranker.py export; yüzlerce MB, yeniden üretilebilir)
+models/

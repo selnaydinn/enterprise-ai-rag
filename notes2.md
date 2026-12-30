@@ -1,7 +1,8 @@
 # Enterprise AI — Production Hazırlığı: Mimari Analiz
 
-> İlk analiz: 2026-11-11 · Son güncelleme: 2026-12-06
-> Bu dosya production yol haritası ve tek açık iş listesi. `notes.md` 2026-11-12'de kapandı; açık maddeleri (#13, #25, #43) aşağıdaki fazlara taşındı.
+> İlk analiz: 2026-11-11 · Son güncelleme: 2026-12-30
+> **2026-12-30 itibarıyla açık iş listesi `notes3.md`'dir.** Bu dosyadaki açık maddeler (❌ / ⏸️ / ⚠️) oraya taşındı ve buradan silindi; burada yapılanların kaydı, gerekçeler (§1–17) ve yol haritası tablosu kalıyor.
+> `notes.md` 2026-11-12'de kapandı; açık maddeleri (#13, #25, #43) buraya taşınmıştı.
 
 ## Yapılacaklar
 
@@ -39,22 +40,12 @@ Güncel sıra (2026-12-06, kullanıcı kararı): Temizlik (Dependabot PR'ları, 
   - ✅ Parça 1: her parçada `chunk_total` (PDF'in toplam parça sayısı; yalnızca yeni yüklemelerde)
   - ✅ Parça 2: upload'da `document_status`; yarım kalmış PDF 409 almaz, parçaları silinip baştan yüklenir. Gerçek denemeyle doğrulandı (2026-11-16: `docker kill` → 32/48 parça kaldı → yeniden yükleme → 48/48)
   - ✅ Parça 3: açılışta `check_documents`; yarım kalmış yükleme otomatik geri alınır (parçalar + dosya; dosya yalnızca adı ve içeriği tutarsa), diğer tutarsızlıklar yalnızca WARNING. Kontrol hata verirse uygulama yine açılır. Tek uygulama kopyası varsayılıyor (Faz 11)
-  - ❌ Parça 4: elle çalıştırılan script (rapor, `--deep` ile eski kayıtları yeniden parçalayıp sayma, onaylı silme); Parça 3'ten sonra gerekip gerekmediğine bakılacak(şu anlık yazmıyoruz)
 - ✅ Container'da root olmayan kullanıcı (`appuser`, uid 1000; kod root'a ait, yalnızca okunur). `usage.db` → `data/usage.db` (klasör bağlanıyor; varsayılan yol da bu). Production'da `hf_cache` salt okunur (`:ro`), geliştirmede yazılabilir. Eski volume için bir kerelik `chown 1000` (docs/configuration.md)
 - ✅ `version` alanı silindi; sabit `dns` (8.8.8.8) kaldırıldı: Docker'ın kendi DNS'iyle Gemini cevap verdi (2026-11-14). Sabit DNS, Google DNS'ini engelleyen bir sunucuda Gemini'yi tamamen keserdi
 - ✅ `.dockerignore`: `tests/`, `docs/`, `.github/`, notlar, `requirements-dev.txt`, `ruff.toml` imaja girmiyor; `eval/`'den yalnızca `golden_set.jsonl` (time_retrieval production container'ında soruları oradan okuyor). Eski `usage.db` satırı silindi (`.gitignore`'dan da)
 - ✅ Compose bellek sınırı 2500M: ölçülen en yüksek 1.88 GB (soru + 34 sayfalık PDF yükleme), boşta 1.22 GB. Eski 3000M, 2.84 GB'lık VM'den büyük olduğu için işe yaramıyordu
 - ✅ Saat dilimi (TZ) eklenmedi, gerek yok: token sayacı Türkiye saatini kendi hesaplıyor (`services/usage.py`), production JSON logları bilerek UTC. Yalnızca geliştirmedeki düz metin logların saati UTC görünüyor
 - ✅ Sonra tekrar ölçüm (`--reload` kalkınca reranker); CPU: `OMP_NUM_THREADS=1` (Faz L yük testi); `cpus` sunucunun çekirdek sayısına göre, OMP artık cpus'a bağlı değil. DB'yi volume'a taşımaya gerek yok (§17). 
-  ❌ 4e testinde (production, 2026-11-14) görülen iki yavaşlık da burada incelenecek:
-  -Arama 4.7–6.1 sn (3 GB'a geçince dev modda 0.4–0.6 sn ölçülmüştü; swap yalnızca 60 MB, sebep bellek gibi görünmüyor)
-  
-  - 34 sayfa / 159 parçalık PDF yüklemesi 302 sn. Kapatma bekleme süresi (120 sn) bu hızda büyük PDF'lere yetmiyor: yükleme sırasında kapatılırsa geri alma çalışmaz, sahipsiz parçalar kalabilir. Süre kararı ölçümden sonra tekrar ele alınacak.
-
-  BULGU:
-  Arama docker ve dockersız çalıştırıldı. Dockersız hızlı çalışıyor. Docker kullanınca ard arda sorularda hızlı ama 1-2 dk beklenince hız 4-5 snye düşüyor. Nedeni windows köprüsü mü diye bakılması için db linux tarafına volume olarak verildi. Ama sonuç değişmedi. Neden windows köprüsü değilmiş.
-  AÇIK MADDELERE SUNUCUDA BAKILACAK.
-
 **Faz L: Sahte LLM modu ve yük testi (§16)**
 - ✅  `LLM_MODE=fake`: Gemini yerine gecikmeli sahte cevap, isteğe bağlı sahte hata
 - ✅  Sahte modda token'lar gerçek kullanım sınırını tüketmesin
@@ -101,10 +92,6 @@ Güncel sıra (2026-12-06, kullanıcı kararı): Temizlik (Dependabot PR'ları, 
   - Sonuç: `OMP_NUM_THREADS=1` kalmalı (compose / `.env.example` varsayılanı 2 → 1 yapıldı). Süreler sahte LLM'in 3 sn beklemesini içeriyor
 
 
-**Faz 3: Sentry backend (§6)**
-- ❌ Sentry kurulumu ve hassas veri temizleyici (scrubber)
-- ❌ Beklenen / beklenmeyen hata ayrımı
-
 **Faz 4: Metrikler (§8)**
 - ✅ `/metrics` (Prometheus, `prometheus-client` 0.26.0, `core/metrics.py`; 2026-11-27). Ayrıntılar `docs/development.md#metrics`, test `tests/test_metrics.py`
   - Ayrı port: `METRICS_PORT` (boşsa kapalı; testler ve yerel çalıştırma port açmaz). Docker'da `docker-compose.yml` 9100 veriyor ama yayınlamıyor (auth yok; yalnızca aynı ağdaki Prometheus, Faz 6). Geliştirmede override `127.0.0.1:9100`. Port doluysa uygulama başlamaz
@@ -114,7 +101,6 @@ Güncel sıra (2026-12-06, kullanıcı kararı): Temizlik (Dependabot PR'ları, 
   - Kovalar: HTTP 0.05–900 sn (yükleme dakikalar sürüyor), aşamalar 0.05–90 sn. `_created` satırları kapalı
   - Değerler log ile aynı yerden (`timings`, log satırlarının yanında); metrik logu okumuyor
   - Bilerek dışarıda: ingestion metrikleri (süre zaten `/upload-pdf/` route'unda), yarım cevap (`finish_reason` ≠ STOP) sayacı (gerekirse sonra)
-  - ⚠️ Tek uvicorn worker varsayımı: birden fazla worker'a geçilirse kütüphanenin multiprocess modu gerekir (her worker 9100'ü açmaya çalışır)
   - ✅  Docker'da elle kontrol: `docker compose up --build` → `http://localhost:9100/metrics`
 
 **Faz 5: Circuit breaker (§10)**
@@ -126,7 +112,6 @@ Güncel sıra (2026-12-06, kullanıcı kararı): Temizlik (Dependabot PR'ları, 
   - Cevap: 503 (timeout'ta da, bu istekte beklenmedi), mevcut sabit mesajlar (kota veya "yanıt vermiyor"), `Retry-After` (kalan süre; deneme sürerken 10). Frontend değişmedi
   - Readiness'e bağlanmadı (§10'dan farklı): `/health/ready` yalnızca `llm_circuit` alanını gösteriyor, 200 kalıyor; Gemini sorunu container'ı yeniden başlatmakla düzelmez (autoheal gereksiz restart yapardı)
   - Metrikler: `llm_circuit_state`, `llm_circuit_opens_total{kind}`, `llm_circuit_rejected_total`. Log: açılınca WARNING, deneme/kapanma/ret INFO
-  - ⚠️ Durum işlem belleğinde, tek uvicorn worker varsayımı (Faz 4 ile aynı)
   - ✅ Docker'da elle kontrol: `.env`'de `LLM_MODE=fake`, `FAKE_LLM_ERROR_RATE=1` → 3 soru → 4. soru anında 503; `/health/ready` ve `/metrics`'te `llm_circuit_*`
 
 **Faz 6: Grafana (§8)**
@@ -139,11 +124,6 @@ Güncel sıra (2026-12-06, kullanıcı kararı): Temizlik (Dependabot PR'ları, 
   - Doğrulama: `docker compose config` (profilli/profilsiz), `promtool check config` SUCCESS, JSON geçerli; elle kontrol (2026-11-30): üç container açıldı, Grafana girişi ve dashboard çalıştı
   - Bilerek dışarıda: node-exporter/cAdvisor (process metrikleri yeterli), Prometheus'un kendini izlemesi
   - ✅ İmajlar Dependabot'ta (2026-12-01): `docker-compose` girdisi, aylık. Prometheus'a yalnızca patch (LTS korunur). CI compose'u çalıştırmadığı için bu PR'lar merge'den önce yerelde denenir
-  - ⚠️ Gerçek RAM kullanımı (`docker stats`) henüz ölçülmedi; 192 MB Grafana'ya dar gelirse 256 MB
-- ⏸️ 6b: Ertelendi (2026-12-01): yerelde container'lar yalnızca bakarken açık, alarmın uyaracağı bir sürekli sistem yok. Faz B'de (bulut) yeniden değerlendirilecek. Alarmlar (Grafana alerting) ve bildirim kanalı (e-posta/Telegram); önce birkaç gün dashboard'a bakıp normal değerler öğrenilecek. Adaylar: `up == 0`, devre 5 dk'dan uzun açık, `unexpected_empty` arttı, 5xx oranı (en az N istek şartıyla)
-
-**Faz 7: Tracing (§9)**
-- ❌ OpenTelemetry + Jaeger
 
 **Faz 8: Frontend dayanıklılığı**
 - ✅ `X-Request-ID` gönderme ve hata mesajında gösterme konsolda
@@ -156,56 +136,31 @@ Güncel sıra (2026-12-06, kullanıcı kararı): Temizlik (Dependabot PR'ları, 
 - ✅ Yükleme sonrası `console.log("PDF yüklendi ve frontende yanıtını döndü.")` satırı da kaldırılabilir (`Workspace.tsx:198`)
 - ✅ PDF önbelleği: `/static-pdfs/{name}` cevabına `Cache-Control: private, no-store` (`main.py` `read_pdf`) + test. Planlanan `no-cache` değil: Starlette `FileResponse` 304 dönmediği için `no-cache` her seferinde tam indirme demekti, kazancı yoktu
 
-**Faz 9: Sentry frontend**
-- ❌ `@sentry/nextjs` (opsiyonel)
-
-**Faz 10: Frontend container'ı**
-- ❌ Next.js standalone container'ı compose'a
-
-**Faz B: Bulut hazırlığı (§15)**
-- ❌ Caddy ile HTTPS
-- ❌ Rate limit
-- ❌ Sunucu firewall'u (yalnızca 22, 80, 443)
-- ❌ Proxy header'ları (doğru istemci IP'si)
-- ❌ Prod CORS ve `ALLOW_DELETE`
-- ❌ Bozulunca kendini toparlama: Docker Compose `unhealthy` container'ı yeniden başlatmıyor (healthcheck yalnızca etiket). Sunucuda autoheal (küçük ek container, `unhealthy` olanı yeniden başlatır) ve çökmeye karşı `restart: unless-stopped`. Yerelde bilerek eklenmedi (kullanıcı kararı, 2026-11-13). Haber verme Faz 3 (Sentry) / Faz 6 (Grafana alarmı)
-
-**Faz B2: Deploy (§15)**
-- ❌ İmajı GHCR'a push eden workflow
-- ❌ Sunucu kurulumu
-- ❌ Veriyi sunucuya kopyalama
-- ❌ Sunucuda veri klasörlerinin (DB, `uploaded_pdfs/`, `data/`) sahibini uid 1000 (`appuser`) yapmak; Linux'ta Windows'taki gibi gevşek izin yok, yoksa uygulama yazamaz
-- ❌ Yedekleme
-
 **Faz R: Retrieval kalitesi (notes.md #13)**
 - ✅ pypdf 6.21.4 → 7.2.0 (2026-12-06): metin yalnızca boşluk kaybediyor; 7.2.0 ile kurulan DB parça sınırları kaydığı için 79 → 77/80. Paket yükseltildi, DB korundu. Madde bazlı bölme yeniden denenmeyecek (Deneme A'da page'i geçmemişti). Ayrıntılar `eval/README.md`
 - ✅ Taban (2026-12-07, uygulama DB'si, 10 PDF, 1.042 parça): kanıt Gemini'ye **77/80**, MRR 0.908, yakın negatif **10/44**, kapsam dışı **0/11**, rerank 3.1 sn/soru (`eval/results/*_2026-12-07_base_10pdf.json`). Eski sonuçlar `eval/old-results/`
   - Kaçırılan 3 sorunun (q23, q54, q74) doğru parçası vektör aramasında 11., 12. ve 14. sırada: reranker'a giden 10 adayın hemen dışında. Plan: reranker'ı hızlandırıp kazanılan süreyle aday sayısını artırmak (R2 → R3)
 - Kural: her adım ayrı branch; eval (`evaluate_evidence.py --rerank-model ... --k 10` + `evaluate_negative.py`) `eval/results/`'a yazılır ve tabanla karşılaştırılır, özet `eval/README.md`'ye; kötüleşen değişiklik merge edilmez
 - ✅ R1: sentence-transformers 5.6 → 6.3 (2026-12-07). Embedding ve rerank skorları bit bit aynı; eval soru bazında tabanla birebir aynı (77/80, 10/44, 0/11), rerank 2.95 sn; 456 test geçti (`eval/results/*_2026-12-07_st6.json`)
-- ❌ R2: Reranker hızı. Seçenekler ayrı ayrı ölçülür: metin sınırı (ör. 256 token), ONNX / int8. Ölçüt: kalite aynı, 10 aday için ~3 sn → ~1 sn
-- ❌ R3: Aday sayısı 10 → 15/20 (R2'de kazanılan süreyle). Ölçüt: q23, q54, q74 geri gelir (hedef 80/80), yakın negatif 10/44'ü geçmez
-- ❌ R4: Hibrit arama (anahtar kelime + vektör); yalnızca R3 yetmezse
-- ❌ R5 (isteğe bağlı): Soruda adı geçen dokümana öncelik. Genel ifadeli sorularda kaynaklar farklı yönetmeliklerdeki benzer kalıp maddelerden gelebiliyor (2026-11-16 örneği); doküman adı eşleşirse öncelik/filtre. Yanlış eşleşme doğru cevabı dışarıda bırakabilir, eval ile
-- ❌ R6: Deneme C, Gemini cevap kalitesi (ayarlar oturduktan sonra, kota uygunken)
-- ❌ R7: 👍/👎 geri bildirim: frontend'de her cevaba 👍/👎; backend endpoint + `rag_feedback_total{vote}` metriği (Grafana paneli). Soru, cevap ya da kullanıcı metrik etiketi olmaz; gerekirse yalnızca request ID loglanır. Retrieval'dan bağımsız, istenen zaman
+- ◐ R2: Reranker hızı (branch `faz-r/r2-reranker-speed`). Ölçüm aracı `scripts/bench_reranker.py`: 135 sorunun e5 adayları bir kez DB'den çekilir (`eval/results/rerank_candidates_2026-12-07.json`), her seçenek aynı girdiyle, soru tek tek, 1 çekirdekte (Docker/production koşulu) ölçülür; skorlar ve sonuç tabanla karşılaştırılır (`--reference`)
+  - ✅ Taban (2026-12-07, PyTorch): 1 çekirdekte soru başına 4.38 sn (p95 5.4), 4 çekirdekte 2.64 sn. Soru+parça ortanca 267 token, en uzun 349 (hiçbiri 384'ü geçmiyor: 384 sınırı bir şey kazandırmaz). 256 sınırı çiftlerin %66'sını ve q32, q42'nin kanıtını keser; kanıtlar en geç 269. token'da bitiyor. Eşik payı dar: q16 kanıtı −1.78, n48 (negatif) −2.11 (eşik −2.0)
+  - ➖ ONNX fp32 (2026-12-09, `scripts/onnx_reranker.py`; optimum transformers 5 ile çakıştığı için torch.onnx.export + onnxruntime): skorlar PyTorch'la aynı (fark ≤ 0.000013) ama **%8 daha yavaş**. Kullanılmayacak. (Ölçüm sırasında Ollama açıldı; yalnızca n01 etkilendi, 31 sn, 3 ölçümün ortancası diğerlerini korudu)
+  - ✅ Gruplamayı kaldırmak (`batch_size=1`), karar: uygulanacak (kullanıcı, 2026-12-09). 10 parça en uzununa kadar dolguyla işleniyordu: dolgu israfı token işlerinde %16.5, attention'da %26.4 (toplam ~%17, üst sınır). Pilot (20 soru, 1 çekirdek, iki yöntem sırayla 3'er kez): batch 3.80 sn → tek tek 3.45 sn, ortanca oran 0.91 (**~%9 hızlı**), skor farkı 0.000003. Bedava: tek satır (`services/query.py` rerank_scores → `predict(..., batch_size=1)`), skor değişmiyor. Kesin süre metin sınırı ölçümüyle birlikte tam bench'te (124 soru); bench'e `--batch-size` eklenecek
+  - Tam ölçüm (124 soru, 1 çekirdek; `eval/results/rerank_bench_2026-12-11_base.json`, `rerank_bench_2026-12-12_bs1*.json`):
+
+    |                            | Taban (11.12)        | batch_size=1 (12.12) | + 320 token (12.12) |
+    |----------------------------|----------------------|----------------------|---------------------|
+    | Ortalama                   |          4.18 sn     |       3.12 sn        |        3.00 sn      |
+    | Sonuç (77/80, 10/44, 0/11) |             —        |         aynı         |         aynı        |
+
+    Günler arası fark yanıltıcı (makine 12.12'de daha hızlı); aynı gün kontrolü (20 soru): batch_size=1 ~%9, 320 ek ~%3
+  -  ✅ Metin sınırı 320: hiçbir kanıtı kesmez, yalnızca en uzun parçaların sonunu kırpar; skor kayması bench ile ölçülür
+  Yüzde 3e yakın kazanç sağladı sonuçlar değişmedi ancak skorlar değişti. Uygulanmayacak.
+  - Not: Hedef (~3 sn → ~1 sn) bu donanımda gerçekçi değil; kaliteyi bozmadan elde edilen kazanç ~%9 (batch_size=1). Daha küçük model denenmeyecek (kullanıcı, 2026-12-12)
+- ➖ R3: Aday sayısı 10'da kalıyor (kullanıcı, 2026-12-12). 15 aday reranker süresini ~%50 artırırdı; q23, q54, q74'ün kanıtı vektör sırasında 11–14'te kaldığı için kaçırılmaya devam ediyor (gerekirse R4 hibrit arama)
 - ➖ Eval regresyon kuralı yazılmayacak (2026-12-07, kullanıcı kararı); yukarıdaki kural notlarda yeterli
 
-**Faz S: Streaming (notes.md #43)**
-- ❌ Cevabın parça parça gelmesi (ayrı endpoint, mevcut `/query` bozulmadan)
-
-**Faz 11: Öğrenme denemesi (opsiyonel)**
-- ❌ Chroma server mode + ayrı ingestion worker (DB kopyasında)
-- ❌ Birden fazla uygulama kopyasına geçerken: açılıştaki yarım yükleme temizliği (`check_documents`) devam eden yüklemeyi yarım sanıp siler. Yükleme durum kaydı + kalp atışı (yalnızca uzun süredir sinyal gelmeyenler temizlenir) veya temizliği tek ingestion işçisine vermek. Kullanıcıya özel dokümanlarda silme hash'e göre olduğu için kullanıcı bilgisi de gerekir; frontend'de yükleme durumu (yükleniyor / başarısız)
-- ⚠️ Ön koşul: chromadb'nin sunucu modu açıkları (pre-auth code injection, code injection, RBAC/tenant yetki açıkları; GitHub Dependabot uyarıları 2026-11-12'de "embedded kullanılıyor" gerekçesiyle dismiss edildi) düzeltilmiş bir sürüm çıkmadan bu faz yapılmaz. Sunucu modunda bu açıklar doğrudan geçerli olur
-
-**Verilecek kararlar**
-- ❌ Sentry için SaaS ücretsiz plan mı? (Self-hosted ~4 GB+ RAM istiyor, önerilmez)
-- ❌ OpenTelemetry opsiyonel mi (`requirements-otel.txt`), ana `requirements.txt`'e mi?
-- ❌ Bulut sağlayıcı ve bölge (KVKK için AB bölgesi), makine boyutu (4 vCPU / 8 GB)
-- ❌ Frontend nerede: aynı VPS'te container mı, Vercel gibi statik host mu?
-- ❌ Domain (Caddy ile HTTPS için gerekli)
-
+**Açık maddeler (Faz 2 kalanları, 3, 6b, 7, 9, 10, B, B2, R4–R7, S, 11 ve kararlar) → `notes3.md`**
 
 
 ## Özet (TL;DR)
