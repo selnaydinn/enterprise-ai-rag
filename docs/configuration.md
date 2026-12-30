@@ -10,7 +10,7 @@ Copy `.env.example` to `.env` and fill in the values. All settings are defined i
 | `GEMINI_API_KEY` | — (required) | Gemini API key |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Allowed frontend origins, comma-separated |
 | `CHROMA_DIR` | `chroma_db_normalization` | ChromaDB folder, relative to the project root |
-| `TOKEN_LIMIT` | `10000` | Global token limit per window |
+| `TOKEN_LIMIT` | `10000` | Global token limit per window. `.env.example` uses `100000` (roughly 30 questions per 6 h at ~3,000 tokens each) |
 | `TOKEN_WINDOW_HOURS` | `6` | Window length in hours (must divide 24) |
 | `USAGE_DB_PATH` | `data/usage.db` | SQLite file for the token counter (file and folder created automatically). In Docker it is always `data/usage.db` (the `data/` folder is mounted) |
 | `LLM_MODEL` | `gemini-2.5-flash` | Gemini model |
@@ -205,6 +205,22 @@ questions and uploads to finish (`--timeout-graceful-shutdown`); Docker waits 12
 killing the container. With nothing running it stops in a second or two. An upload that is still running after that
 is cut off; a killed process cannot roll back, so its chunks may stay in the database (see the cleanup item in
 `notes2.md`, Faz 2).
+
+**Restart.** In `docker-compose.yml` every service has `restart: unless-stopped`: after a crash or a server reboot
+Docker starts the container again, unless it was stopped by hand (`stop`/`down`). The development override sets
+`restart: "no"`, so locally the containers do not start by themselves when the computer starts. A container marked
+`unhealthy` by the healthcheck is not restarted by Compose (the healthcheck is only a label).
+
+**Log size.** Docker keeps each container's output in a file that grows without limit by default. Every service uses
+the `json-file` driver with `max-size: 10m` and `max-file: 5`: at most 50 MB per container, the oldest file is
+deleted first. `docker compose logs` shows only what is kept.
+
+Both settings apply only after the container is recreated (`docker compose up -d --force-recreate`). To check:
+
+```bash
+docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' meb_rag_backend    # development: no · production: unless-stopped
+docker inspect -f '{{json .HostConfig.LogConfig}}' meb_rag_backend        # {"Type":"json-file","Config":{"max-file":"5","max-size":"10m"}}
+```
 
 **Metrics port.** `docker-compose.yml` sets `METRICS_PORT=9100` but does not publish the port: `/metrics` has no
 login, so in production only a Prometheus container on the same Docker network reads it (`rag-backend:9100`). The

@@ -117,7 +117,7 @@ questions should be added before tightening them. Reranker scores are raw model 
 
 ## Current results
 
-Results up to 2026-12-06 are in `eval/old-results/`; new runs go to `eval/results/`.
+Results up to 2026-12-06 are in `eval/old-results/`, 2026-12-07 – 2026-12-12 (R1, R2) in `eval/old-results-2/`; new runs go to `eval/results/`.
 
 ### Baseline: app database with 10 PDFs (2026-12-07)
 

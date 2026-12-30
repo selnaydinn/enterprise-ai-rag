@@ -55,26 +55,28 @@ Durum: ❌ yapılmadı · ⏸️ ertelendi · ⚠️ dikkat. "(yeni)" = bu değe
 Gerekçeler `notes2.md` §1–17'de, dosya/risk/RAM ayrıntıları oradaki "Yol haritası" tablosunda.
 
 **0. Mevcut branch'i kapat (`faz-r/r2-reranker-speed`)**
-- ❌ (yeni) R2 değişikliklerinin commit/PR'ı (kullanıcı): `services/query.py` `batch_size=1`, `tests/test_query.py`, `scripts/bench_reranker.py --batch-size`, `eval/results/*_2026-12-1{1,2}_*.json`, `notes2.md` R2/R3 güncellemesi. Merge sonrası `notes2.md`'de R2 ◐ → ✅
+- ✅ (yeni) R2 değişikliklerinin commit/PR'ı (kullanıcı): `services/query.py` `batch_size=1`, `tests/test_query.py`, `scripts/bench_reranker.py --batch-size`, `eval/old-results-2/*_2026-12-1{1,2}_*.json`, `notes2.md` R2/R3 güncellemesi. Merge sonrası `notes2.md`'de R2
 
 **D. Verilecek kararlar** (yayından önce)
 - ❌ Bulut sağlayıcı ve bölge (KVKK için AB bölgesi), makine boyutu (4 vCPU / 8 GB)
 - ❌ Domain (Caddy ile HTTPS için gerekli)
-- ❌ Frontend nerede: aynı VPS'te container mı, Vercel gibi statik host mu? Cookie'nin aynı site şartı (N6) nedeniyle öneri: aynı VPS ve tek domain
-- ❌ (yeni) Gemini ücretli katman, harcama limiti ve `TOKEN_LIMIT` değeri (N3)
-- ❌ (yeni) Kullanıcı modeli: tek parola mı, kullanıcı hesapları/SSO mu (N7)
-- ❌ Hata bildirimi: Sentry SaaS ücretsiz plan mı (self-hosted ~4 GB+ RAM istiyor, önerilmez), yoksa yalnızca Grafana alarmı mı (N8)
+- ✅ Frontend nerede: aynı VPS'te container mı, Vercel gibi statik host mu? Frontend aynı VPSte olacak.
+- ✅ Gemini 3.5 flash litea geçildi. RPD değeri 500 yani günde max 500 istek.
+- ✅ Kullanıcı modeli: tek parola, ayrı ayrı kullanıcı ve parolalar yok.
+- ✅ Hata bildirimi: Yalnızca Grafana alarmı(N8)
 - ❌ OpenTelemetry opsiyonel mi (`requirements-otel.txt`), ana `requirements.txt`'e mi? (yalnızca Faz 7 yapılacaksa)
+- ✅ Token limiti 100.000 olacak.
 
 **Faz B: Bulut hazırlığı (§15)** 🔴
 - ❌ Caddy ile HTTPS; güvenlik başlıkları da burada (N15)
 - ❌ (yeni) İstek gövdesi sınırı Caddy'de (N1)
-- ❌ Proxy header'ları (doğru istemci IP'si): `--proxy-headers --forwarded-allow-ips`. Yapılmazsa giriş kilidi herkesi kilitler (N2)
+- ❌ Proxy header'ları (doğru istemci IP'si): Caddy ile birlikte (Adım 3). Uvicorn proxy başlıklarını zaten okuyor (`--proxy-headers` varsayılan açık) ama yalnızca 127.0.0.1'e güveniyor; backend'e `FORWARDED_ALLOW_IPS=<Caddy'nin Docker ağı>` verilecek. Yapılmazsa giriş kilidi herkesi kilitler (N2)
 - ❌ Rate limit. Frontend 429'u token sınırı sanıyor; ayrı bir kod veya mesaj gerekebilir (`services/api.ts`)
 - ❌ Sunucu firewall'u (yalnızca 22, 80, 443; SSH yalnızca key ile, tercihen kendi IP'nden)
 - ❌ Prod CORS (tek domain seçilirse gerekmez), `COOKIE_SECURE=true`, `ALLOW_DELETE` kararı
-- ❌ Bozulunca kendini toparlama: Docker Compose `unhealthy` container'ı yeniden başlatmıyor (healthcheck yalnızca etiket). Sunucuda autoheal (küçük ek container) ve çökmeye karşı `restart: unless-stopped` (N5). Yerelde bilerek eklenmedi (kullanıcı kararı, 2026-11-13)
-- ❌ (yeni) Docker log rotasyonu (N4)
+- ◐ Bozulunca kendini toparlama (N5): ✅ `restart: unless-stopped` üç serviste (`docker-compose.yml`, 2026-12-30); yerelde override `restart: "no"` (kullanıcı kararı, 2026-11-13). ❌ autoheal: Compose `unhealthy` container'ı yeniden başlatmıyor (healthcheck yalnızca etiket); sunucu adımında küçük ek container
+- ✅ (yeni) Docker log rotasyonu (N4): üç serviste `json-file`, `max-size: 10m`, `max-file: 5` (2026-12-30)
+- ✅ `TOKEN_LIMIT=100000` (`.env` ve `.env.example`, 2026-12-30)
 - ❌ (yeni) En az bir hata bildirimi kanalı: Faz 3 veya Faz 6b (N8)
 
 **Faz B2: Deploy (§15)** 🔴
