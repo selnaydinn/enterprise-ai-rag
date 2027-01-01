@@ -86,7 +86,7 @@ services:
   #Geliştirmede override dosyası 127.0.0.1:9090'a açıyor (PromQL denemek için)
   prometheus:
     #LTS sürüm (uzun süreli güvenlik desteği); latest değil, sürüm bilerek değiştirilir
-    image: prom/prometheus:v3.13.5
+    image: prom/prometheus:v3.13.7
     container_name: meb_prometheus
     profiles: ["monitoring"]
     #restart ve logging: backend'deki açıklama (geliştirmede override "no" yapıyor)
